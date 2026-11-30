@@ -48,6 +48,19 @@ const MemberProtectedRoute = () => {
       return <Navigate to="/member/onboarding" replace />;
     }
 
+    // Registration not finished (skipped a step and logged in later): only onboarding
+    // is open until all 4 steps are done. The server refuses member features too.
+    const registrationIncomplete = auth.user?.role === 'user' && auth.user?.registrationComplete === false;
+    if (registrationIncomplete && hasCommunity && !isOnboardingPath) {
+      try {
+        if (!localStorage.getItem('merisamaj_onboarding_resume_step')) {
+          localStorage.setItem('merisamaj_onboarding_resume_step', `onboarding-${auth.user?.nextRegistrationStep || 3}`);
+        }
+        sessionStorage.setItem('merisamaj_registration_notice', '1');
+      } catch { /* storage unavailable */ }
+      return <Navigate to="/member/onboarding" replace />;
+    }
+
     // The admin deleted this member's sub-community: send them to the community /
     // sub-community step until they pick a new one (the server clears the flag).
     const mustChooseSub = !!auth.user?.mustChooseSubCommunity;
@@ -57,7 +70,7 @@ const MemberProtectedRoute = () => {
     }
 
     // If onboarding is complete and not resuming, prevent navigating back to onboarding screen
-    if (hasCommunity && location.pathname.startsWith('/member/onboarding') && !isResumingOnboarding && !mustChooseSub) {
+    if (hasCommunity && location.pathname.startsWith('/member/onboarding') && !isResumingOnboarding && !mustChooseSub && !registrationIncomplete) {
       return <Navigate to="/member/home" replace />;
     }
     

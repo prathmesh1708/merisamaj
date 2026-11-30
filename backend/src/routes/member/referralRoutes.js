@@ -6,6 +6,7 @@ const { protect } = require('../../middleware/authMiddleware');
 // Protect all member referral routes
 router.use(protect);
 
+router.get('/status', referralCtrl.getProgramStatus);   // program ON/OFF (Admin)
 router.get('/info', referralCtrl.getMyReferralInfo);
 router.get('/history', referralCtrl.getMyReferralHistory);
 router.get('/reward-transactions', referralCtrl.getMyRewardTransactions);

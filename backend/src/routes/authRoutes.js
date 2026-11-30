@@ -13,6 +13,8 @@ const {
   updateProfile,
   sendOtp,
   verifyOtp,
+  sendChangePhoneOtp,
+  changePhone,
   resetPassword,
   getPublicCommunities,
   getPublicCities,
@@ -43,6 +45,9 @@ router.post('/logout/admin', logoutAdmin);
 router.post('/logout/head', logoutHead);
 router.post('/send-otp', otpLimiter, sendOtp);
 router.post('/verify-otp', verifyOtp);
+// Change my mobile number (OTP to the new number), e.g. during onboarding
+router.post('/change-phone/send-otp', protect, otpLimiter, sendChangePhoneOtp);
+router.post('/change-phone', protect, changePhone);
 router.post('/reset-password', validateResetPassword, resetPassword);
 router.post('/refresh', refreshAuth);
 router.post('/refresh/admin', refreshAdmin);

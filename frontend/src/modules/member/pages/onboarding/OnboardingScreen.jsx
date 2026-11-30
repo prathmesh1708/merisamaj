@@ -753,6 +753,104 @@ const VerificationStep = ({ isFaceVerified, setIsFaceVerified, isAadharVerified,
   );
 };
 
+// ─── Change mobile number (step 1) ───────────────────────────────────────────
+// For a member who registered with the wrong number: OTP goes to the NEW number,
+// and the number changes only after that OTP is entered.
+const ChangePhoneBox = ({ currentPhone, onChanged }) => {
+  const [open, setOpen] = useState(false);
+  const [newPhone, setNewPhone] = useState('');
+  const [otp, setOtp] = useState('');
+  const [otpSent, setOtpSent] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [info, setInfo] = useState('');
+
+  const reset = () => { setOpen(false); setNewPhone(''); setOtp(''); setOtpSent(false); setError(''); setInfo(''); };
+
+  const sendOtp = async () => {
+    const digits = newPhone.replace(/\D/g, '');
+    if (!/^[6-9]\d{9}$/.test(digits)) { setError('Enter a valid 10-digit mobile number.'); return; }
+    setBusy(true); setError(''); setInfo('');
+    try {
+      const res = await axiosPrivate.post('/auth/change-phone/send-otp', { phone: digits });
+      setOtpSent(true);
+      setInfo(res.data?.message || `OTP sent to +91 ${digits}`);
+    } catch (err) {
+      setError(err.response?.data?.message || 'Could not send the OTP. Please try again.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const confirm = async () => {
+    if (!/^\d{6}$/.test(otp.trim())) { setError('Enter the 6-digit OTP.'); return; }
+    setBusy(true); setError('');
+    try {
+      const res = await axiosPrivate.post('/auth/change-phone', { phone: newPhone.replace(/\D/g, ''), otp: otp.trim() });
+      onChanged(res.data?.user?.phone || newPhone.replace(/\D/g, ''));
+      reset();
+    } catch (err) {
+      setError(err.response?.data?.message || 'Could not change the number. Please try again.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (!open) {
+    return (
+      <button type="button" onClick={() => setOpen(true)}
+        className="mt-3 text-[13px] font-bold text-[#7C3AED] hover:text-[#5B21B6] underline underline-offset-2">
+        Wrong number? Change mobile number
+      </button>
+    );
+  }
+
+  return (
+    <div className="mt-3 bg-white border border-slate-200 rounded-2xl p-4 space-y-3">
+      <p className="text-sm font-bold text-slate-800">Change mobile number</p>
+      <p className="text-[11.5px] text-slate-500 -mt-2">We'll send an OTP to the new number{currentPhone ? ` (now: ${currentPhone})` : ''}.</p>
+      <div className="flex gap-2">
+        <span className="px-3 py-2.5 rounded-xl bg-slate-100 text-slate-600 text-sm font-bold">+91</span>
+        <input type="tel" inputMode="numeric" maxLength={10} value={newPhone} disabled={otpSent || busy}
+          onChange={e => { setNewPhone(e.target.value.replace(/\D/g, '').slice(0, 10)); setError(''); }}
+          placeholder="New 10-digit mobile number"
+          className="flex-1 min-w-0 px-3 py-2.5 rounded-xl border border-slate-200 text-sm font-semibold focus:outline-none focus:border-[#7C3AED] disabled:bg-slate-50" />
+      </div>
+      {otpSent && (
+        <input type="tel" inputMode="numeric" maxLength={6} value={otp} disabled={busy}
+          onChange={e => { setOtp(e.target.value.replace(/\D/g, '').slice(0, 6)); setError(''); }}
+          placeholder="Enter 6-digit OTP"
+          className="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm font-semibold tracking-[0.3em] focus:outline-none focus:border-[#7C3AED]" />
+      )}
+      {info && !error && <p className="text-[11.5px] text-emerald-700 font-semibold">{info}</p>}
+      {error && <p role="alert" className="text-[11.5px] text-red-500 font-semibold">{error}</p>}
+      <div className="flex gap-2">
+        <button type="button" onClick={reset} disabled={busy}
+          className="flex-1 py-2.5 rounded-xl border border-slate-200 text-slate-600 text-sm font-bold disabled:opacity-50">
+          Cancel
+        </button>
+        {otpSent ? (
+          <button type="button" onClick={confirm} disabled={busy}
+            className="flex-1 py-2.5 rounded-xl bg-[#7C3AED] text-white text-sm font-bold disabled:opacity-50">
+            {busy ? 'Verifying...' : 'Verify & Change'}
+          </button>
+        ) : (
+          <button type="button" onClick={sendOtp} disabled={busy}
+            className="flex-1 py-2.5 rounded-xl bg-[#7C3AED] text-white text-sm font-bold disabled:opacity-50">
+            {busy ? 'Sending...' : 'Send OTP'}
+          </button>
+        )}
+      </div>
+      {otpSent && (
+        <button type="button" onClick={() => { setOtpSent(false); setOtp(''); setInfo(''); }} disabled={busy}
+          className="text-[11.5px] font-semibold text-slate-500 underline">
+          Use a different number
+        </button>
+      )}
+    </div>
+  );
+};
+
 const OnboardingScreen = () => {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
@@ -970,6 +1068,19 @@ const OnboardingScreen = () => {
 
   const [slideDir, setSlideDir] = useState('right');
   const [toastMessage, setToastMessage] = useState('');
+
+  // Sent here because registration isn't finished (see MemberProtectedRoute)
+  useEffect(() => {
+    let show = false;
+    try {
+      show = sessionStorage.getItem('merisamaj_registration_notice') === '1';
+      if (show) sessionStorage.removeItem('merisamaj_registration_notice');
+    } catch { /* storage unavailable */ }
+    if (!show) return undefined;
+    const t1 = setTimeout(() => setToastMessage('Please complete your registration first. Finish all 4 steps to use the app.'), 300);
+    const t2 = setTimeout(() => setToastMessage(''), 5000);
+    return () => { clearTimeout(t1); clearTimeout(t2); };
+  }, []);
 
   // Prefill phone and email from registration session
   useEffect(() => {
@@ -1321,6 +1432,8 @@ const OnboardingScreen = () => {
       formData.append('prefOccupation', completeUserObj.prefOccupation);
       formData.append('prefCity', completeUserObj.prefCity);
       if (avatarFile) formData.append('avatarFile', avatarFile);
+      // Last step: registration is complete (the server checks steps 2-3 are filled)
+      formData.append('onboardingCompleted', 'true');
 
       const response = await authService.updateProfile(formData);
       if (response && typeof response === 'object') {
@@ -1537,6 +1650,22 @@ const OnboardingScreen = () => {
                   <p className="text-xs text-emerald-700 font-semibold mt-0.5">{phone || '+91 XXXXX XXXXX'}</p>
                 </div>
               </div>
+              <ChangePhoneBox
+                currentPhone={phone}
+                onChanged={(newNumber) => {
+                  setPhone(newNumber);
+                  // Keep the saved login in step, so later steps and the profile show it
+                  ['merisamaj_user', 'merisamaj_registered_user'].forEach(key => {
+                    try {
+                      const saved = JSON.parse(localStorage.getItem(key) || 'null');
+                      if (saved) safeSetLocalStorage(key, { ...saved, phone: newNumber });
+                    } catch { /* ignore */ }
+                  });
+                  if (typeof setAuth === 'function') setAuth(prev => (prev?.user ? { ...prev, user: { ...prev.user, phone: newNumber } } : prev));
+                  setToastMessage(`Mobile number changed to ${newNumber}`);
+                  setTimeout(() => setToastMessage(''), 3000);
+                }}
+              />
             </div>
           )}
 

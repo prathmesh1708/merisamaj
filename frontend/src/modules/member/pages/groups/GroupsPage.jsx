@@ -364,6 +364,21 @@ const GroupsPage = ({ isHub = false }) => {
   const [activeCategory, setActiveCategory] = useState('all');
   const [searchText, setSearchText]         = useState('');
   const [showCreate, setShowCreate]         = useState(false);
+  // Who may create groups is the community's choice (Head panel → Settings → Groups).
+  // Asked up front, so members see why instead of failing at the last form step.
+  const [createAccess, setCreateAccess]     = useState(null); // { allowed, needsApproval, reason }
+  useEffect(() => {
+    let cancelled = false;
+    groupService.getCreateAccess()
+      .then(res => { if (!cancelled) setCreateAccess(res.data?.data || null); })
+      .catch(() => { if (!cancelled) setCreateAccess(null); });
+    return () => { cancelled = true; };
+  }, []);
+  const canCreateGroup = createAccess ? createAccess.allowed : true; // unknown → let the server decide
+  const openCreate = () => {
+    if (createAccess && !createAccess.allowed) { alert(createAccess.reason); return; }
+    setShowCreate(true);
+  };
   const [joiningId, setJoiningId]           = useState(null);
   const [joinError, setJoinError]           = useState(null);
   const [successMsg, setSuccessMsg]         = useState(null);
@@ -469,7 +484,7 @@ const GroupsPage = ({ isHub = false }) => {
               <button onClick={refresh} className="w-9 h-9 rounded-xl bg-gray-50 flex items-center justify-center text-gray-600 hover:bg-purple-50 transition-colors">
                 {loading ? <Loader2 size={17} className="animate-spin text-brand-primary" /> : <RefreshCcw size={17} />}
               </button>
-              <button onClick={() => setShowCreate(true)}
+              <button onClick={openCreate}
                 className="w-9 h-9 rounded-xl bg-brand-primary text-white flex items-center justify-center shadow-sm hover:bg-brand-primary/90 transition-colors">
                 <Plus size={18} />
               </button>
@@ -596,15 +611,17 @@ const GroupsPage = ({ isHub = false }) => {
                 {activeCategory === 'my' ? 'No Joined Groups' : 'No Groups Found'}
               </p>
               <p className="text-slate-400 font-medium text-[12px] max-w-xs">
-                {activeCategory === 'my' ? 'Discover and join community groups in your samaj.' : 'Be the first to create a community group!'}
+                {activeCategory === 'my'
+                  ? 'Discover and join community groups in your samaj.'
+                  : canCreateGroup ? 'Be the first to create a community group!' : createAccess?.reason}
               </p>
             </div>
-            <button 
-              onClick={() => setShowCreate(true)}
+            {canCreateGroup && <button 
+              onClick={openCreate}
               className="flex items-center gap-1.5 px-5 py-2.5 bg-gradient-to-r from-purple-600 to-indigo-600 text-white text-[12px] font-extrabold rounded-xl shadow-sm press-scale mt-1"
             >
               <Plus size={15} strokeWidth={2.5} /> Create Group
-            </button>
+            </button>}
           </div>
         )}
 
@@ -622,7 +639,7 @@ const GroupsPage = ({ isHub = false }) => {
 
       {/* FAB */}
       {!isHub && (
-        <button onClick={() => setShowCreate(true)}
+        <button onClick={openCreate}
           className="fixed bottom-24 right-5 w-14 h-14 bg-brand-primary text-white rounded-2xl shadow-[0_8px_24px_rgba(124,58,237,0.35)] flex items-center justify-center active:scale-95 transition-transform z-20 hover:bg-brand-primary/90">
           <Plus size={24} />
         </button>

@@ -16,6 +16,11 @@ router.delete('/shortlist/:profileId', modCtrl.removeFromShortlist);
 router.get('/shortlist',               modCtrl.getShortlist);
 router.get('/shortlisted-me',          modCtrl.getWhoShortlistedMe);   // "They Shortlisted" tab
 
+// ─── Contact Views ────────────────────────────────────────────────────────────
+router.post('/contact-views',          modCtrl.recordContactView);      // tapped Call on a connected profile
+router.get('/contact-views/mine',      modCtrl.getContactsIViewed);     // "Contacts viewed by me"
+router.get('/contact-views/of-me',     modCtrl.getWhoViewedMyContact);  // "Viewed my contact"
+
 // ─── Visitors (Premium Only) ─────────────────────────────────────────────────
 router.get('/visitors', checkFeature('visitorHistory'), modCtrl.getMyVisitors);
 router.get('/visited',  modCtrl.getMyVisited);   // profiles I visited (my own history)

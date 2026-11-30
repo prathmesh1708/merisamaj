@@ -1,4 +1,5 @@
 const mongoose = require('mongoose');
+const { isRegistrationComplete, hasStepDetails, nextRegistrationStep } = require('../utils/registration');
 const { syncMembership } = require('../services/membershipService');
 const jwt = require('jsonwebtoken');
 const User = require('../models/User');
@@ -67,6 +68,9 @@ const getEffectiveCommunityModuleSettings = (user) => {
 
 const getUserResponsePayload = (user) => {
   return {
+    // false → the app sends the member back to finish registration (utils/registration.js)
+    registrationComplete: isRegistrationComplete(user),
+    nextRegistrationStep: isRegistrationComplete(user) ? null : nextRegistrationStep(user),
     id: user._id,
     name: user.name || 'Profile Incomplete',
     phone: user.phone,
@@ -210,6 +214,7 @@ const registerUser = async (req, res) => {
       return res.status(400).json({ success: false, errors: { phone: otpError.message }, message: otpError.message });
     }
 
+    userData.onboardingCompleted = false; // set true when the last onboarding step is saved
     const user = await User.create(userData);
 
     if (user) {
@@ -886,6 +891,11 @@ const updateProfile = async (req, res) => {
       // Membership / "Pro" fields are NOT editable here — they follow the member's real
       // subscription (bought or granted by the Admin), see services/membershipService.js
 
+      // Last onboarding step saved: registration complete (steps 2 and 3 must be filled)
+      if ((req.body.onboardingCompleted === true || req.body.onboardingCompleted === 'true') && hasStepDetails(user)) {
+        user.onboardingCompleted = true;
+      }
+
       let updatedUser = await user.save();
       if (incomingFamilyMembers) {
         try {
@@ -1171,6 +1181,69 @@ const verifyOtp = async (req, res) => {
   }
 };
 
+// @desc    Change my mobile number, step 1: OTP to the NEW number
+//          (e.g. a member who registered with the wrong number). The new number must
+//          not belong to another account.
+// @route   POST /api/v1/auth/change-phone/send-otp   { phone }
+// @access  Private
+const sendChangePhoneOtp = async (req, res) => {
+  try {
+    const phone10 = otpService.normalizePhone(req.body?.phone);
+    if (phone10.length !== 10 || !/^[6-9]\d{9}$/.test(phone10)) {
+      return res.status(400).json({ message: 'Enter a valid 10-digit mobile number.' });
+    }
+    if (otpService.normalizePhone(req.user.phone) === phone10) {
+      return res.status(400).json({ message: 'This is already your mobile number.' });
+    }
+    const taken = await User.findOne({ phone: phone10, _id: { $ne: req.user._id } }).select('_id').lean();
+    if (taken) {
+      return res.status(400).json({ message: 'This mobile number is already used by another account.' });
+    }
+    const { devOtp, smsFailed } = await otpService.requestOtp(phone10, 'change_phone');
+    res.json({
+      message: smsFailed
+        ? 'SMS could not be sent (check SMS gateway settings). Development mode — use 123456'
+        : devOtp ? 'OTP sent (development mode — use 123456)' : `OTP sent to +91 ${phone10}`,
+      ...(devOtp ? { otp: devOtp } : {})
+    });
+  } catch (error) {
+    otpErrorResponse(res, error);
+  }
+};
+
+// @desc    Change my mobile number, step 2: check the OTP and save the new number
+// @route   POST /api/v1/auth/change-phone   { phone, otp }
+// @access  Private
+const changePhone = async (req, res) => {
+  try {
+    const phone10 = otpService.normalizePhone(req.body?.phone);
+    if (phone10.length !== 10) {
+      return res.status(400).json({ message: 'Enter a valid 10-digit mobile number.' });
+    }
+    const taken = await User.findOne({ phone: phone10, _id: { $ne: req.user._id } }).select('_id').lean();
+    if (taken) {
+      return res.status(400).json({ message: 'This mobile number is already used by another account.' });
+    }
+    // Verifies the code (if not yet) and uses it up, so it can't be replayed
+    await otpService.consumeVerifiedOtp(phone10, 'change_phone', req.body?.otp);
+
+    const user = await User.findById(req.user._id);
+    if (!user) return res.status(404).json({ message: 'Account not found.' });
+    user.phone = phone10;
+    try {
+      await user.save();
+    } catch (err) {
+      if (err?.code === 11000) {
+        return res.status(400).json({ message: 'This mobile number is already used by another account.' });
+      }
+      throw err;
+    }
+    res.json({ message: 'Mobile number changed.', user: getUserResponsePayload(user) });
+  } catch (error) {
+    otpErrorResponse(res, error);
+  }
+};
+
 // @desc    Reset password
 // @route   POST /api/auth/reset-password
 // @access  Public
@@ -1411,6 +1484,8 @@ module.exports = {
   updateProfile,
   sendOtp,
   verifyOtp,
+  sendChangePhoneOtp,
+  changePhone,
   resetPassword,
   getPublicCommunities,
   getPublicCities,

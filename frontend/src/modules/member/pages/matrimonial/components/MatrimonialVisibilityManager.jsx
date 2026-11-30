@@ -904,6 +904,23 @@ export const MatrimonialVisibilityManager = ({
               <ChevronRight size={18} className="text-slate-400 group-hover:text-rose-600 group-hover:translate-x-0.5 transition-all" />
             </button>
 
+            {/* 1b. All profile details (full form) */}
+            <button
+              onClick={() => navigate('/member/matrimonial/setup')}
+              className="w-full px-5 py-4 flex items-center justify-between hover:bg-slate-50 active:bg-slate-100 transition-colors text-left group"
+            >
+              <div className="flex items-center gap-3.5">
+                <div className="w-8 h-8 rounded-full bg-slate-100 group-hover:bg-rose-50 text-slate-600 group-hover:text-rose-600 flex items-center justify-center transition-colors">
+                  <FileText size={16} />
+                </div>
+                <div>
+                  <span className="text-[13.5px] font-bold text-slate-800">Add More Details</span>
+                  <p className="text-[10.5px] text-slate-400">Religion, horoscope, family, lifestyle & career</p>
+                </div>
+              </div>
+              <ChevronRight size={18} className="text-slate-400 group-hover:text-rose-600 group-hover:translate-x-0.5 transition-all" />
+            </button>
+
             {/* 2. Profile Photos */}
             <button
               onClick={() => setCurrentScreen('photos')}
@@ -1996,6 +2013,18 @@ export const MatrimonialVisibilityManager = ({
               placeholder="Describe your personality, hobbies, family background..."
             />
           </div>
+
+          {/* The rest of the profile (shown to matches) is filled on the full details page */}
+          <button
+            type="button"
+            onClick={() => navigate('/member/matrimonial/setup')}
+            className="w-full text-left bg-rose-50/70 border border-rose-100 rounded-2xl p-4 active:scale-[0.99] transition-transform"
+          >
+            <span className="block text-[13px] font-black text-rose-700">Add more details →</span>
+            <span className="block text-[11px] text-rose-900/70 font-semibold mt-1 leading-relaxed">
+              Religion, mother tongue, rashi & star, company, father's & mother's occupation, brothers & sisters, family type & values, smoking & drinking
+            </span>
+          </button>
 
           <button
             type="submit"

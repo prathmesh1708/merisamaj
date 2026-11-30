@@ -149,6 +149,8 @@ const MatrimonialSetupPage = ({ isHub = false, onPublish }) => {
     familyType:  'Nuclear',
     familyValues:'Moderate',
     diet:        'Vegetarian',
+    smoking:     '',
+    drinking:    '',
     // Step 6
     ageMin: '22',
     ageMax: '30',
@@ -196,6 +198,8 @@ const MatrimonialSetupPage = ({ isHub = false, onPublish }) => {
           familyType:   p.family?.familyType || registered.familyType,
           familyValues: p.family?.familyValues || 'Moderate',
           diet:         p.lifestyle?.diet || 'Vegetarian',
+          smoking:      p.lifestyle?.smoking || '',
+          drinking:     p.lifestyle?.drinking || '',
           manglik:      p.horoscope?.manglik || 'No',
           ...disabilityFormFromProfile(p.personal),
           rashi:        p.horoscope?.rashi || '',
@@ -271,7 +275,7 @@ const MatrimonialSetupPage = ({ isHub = false, onPublish }) => {
       familyType:  form.familyType,
       familyValues:form.familyValues,
     },
-    lifestyle: { diet: form.diet },
+    lifestyle: { diet: form.diet, smoking: form.smoking || undefined, drinking: form.drinking || undefined },
     horoscope: { manglik: form.manglik, rashi: form.rashi, star: form.star },
     location:  { state: form.state, city: form.city },
     preferences: {
@@ -550,6 +554,18 @@ const MatrimonialSetupPage = ({ isHub = false, onPublish }) => {
             <label className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block mb-1.5">Diet</label>
             <CustomSelect value={form.diet} onChange={v => setForm(f => ({ ...f, diet: v }))}
               options={['Vegetarian', 'Non-Vegetarian', 'Vegan', 'Eggetarian', 'Jain'].map(d => ({ value: d, label: d }))} />
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block mb-1.5">Smoking</label>
+              <CustomSelect value={form.smoking} onChange={v => setForm(f => ({ ...f, smoking: v }))}
+                options={[{ value: '', label: 'Select' }, ...['Never', 'Occasionally', 'Regularly'].map(v => ({ value: v, label: v }))]} />
+            </div>
+            <div>
+              <label className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block mb-1.5">Drinking</label>
+              <CustomSelect value={form.drinking} onChange={v => setForm(f => ({ ...f, drinking: v }))}
+                options={[{ value: '', label: 'Select' }, ...['Never', 'Occasionally', 'Regularly'].map(v => ({ value: v, label: v }))]} />
+            </div>
           </div>
         </div>
       );

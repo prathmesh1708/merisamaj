@@ -61,6 +61,44 @@ const getGroupAndVerifyMember = async (groupId, userId) => {
 };
 
 // ─── Create Group ────────────────────────────────────────────────────────────
+/**
+ * May this member create a group? One rule set for creating and for the app's
+ * "Create Group" button, so members see why before filling in the form.
+ * Policy = Community → settings → groupCreationPolicy (Head panel → Settings → Groups).
+ * @returns {Promise<{ allowed: boolean, needsApproval: boolean, reason: string, community: object|null, status: number }>}
+ */
+const groupCreationAccess = async (user) => {
+  const communityId = user.communityId?._id || user.communityId;
+  if (!communityId) return { allowed: false, needsApproval: false, status: 400, reason: 'You must belong to a community to create groups.', community: null };
+  const community = await Community.findById(communityId);
+  if (!community) return { allowed: false, needsApproval: false, status: 404, reason: 'Community not found.', community: null };
+  const role = user.role; // 'user' | 'admin' | 'head' | 'sub_head'
+  const isLeader = role === 'head' || role === 'admin';
+  if (!isLeader && user.verificationStatus !== 'verified') {
+    return { allowed: false, needsApproval: false, status: 403, reason: 'Only members approved by the Community Head can create groups.', community };
+  }
+  const policy = community.settings?.groupCreationPolicy || 'head_admin';
+  if (policy === 'head_only' && role !== 'head') {
+    return { allowed: false, needsApproval: false, status: 403, reason: 'In your community only the Community Head can create groups.', community };
+  }
+  if ((policy === 'head_admin' || policy === 'head_and_admin') && !isLeader) {
+    return { allowed: false, needsApproval: false, status: 403, reason: 'In your community only the Community Head or Admin can create groups. Ask your Community Head to create one, or to allow members to create groups.', community };
+  }
+  const needsApproval = (policy === 'verified_with_approval' || policy === 'verified_members_approval') && role !== 'head';
+  return { allowed: true, needsApproval, status: 200, reason: '', community };
+};
+
+// @desc    Can I create a group? (drives the Create Group buttons)
+// @route   GET /api/v1/member/groups/can-create
+exports.getCreateAccess = async (req, res) => {
+  try {
+    const { allowed, needsApproval, reason } = await groupCreationAccess(req.user);
+    res.json({ status: 'success', data: { allowed, needsApproval, reason } });
+  } catch (err) {
+    res.status(500).json({ status: 'error', message: err.message });
+  }
+};
+
 exports.createGroup = async (req, res) => {
   try {
     const { name, description, category, type, chatPermissions, initialMembers } = req.body;
@@ -69,47 +107,15 @@ exports.createGroup = async (req, res) => {
     }
 
     const userId = req.user._id;
-    // req.user.communityId may be a populated Community object
-    const communityId = req.user.communityId?._id || req.user.communityId;
-
-    if (!communityId) {
-      return res.status(400).json({ status: 'error', message: 'User must belong to a community to create groups.' });
-    }
-
-    // Verify user is verified
-    if (req.user.verificationStatus !== 'verified') {
-      return res.status(403).json({ status: 'error', message: 'Only verified members can create groups.' });
-    }
-
-    // Fetch community settings (use raw ID)
-    const community = await Community.findById(communityId);
-    if (!community) {
-      return res.status(404).json({ status: 'error', message: 'Community not found.' });
-    }
-
-    const policy = community.settings?.groupCreationPolicy || 'head_admin';
-
     const userRole = req.user.role; // 'user' | 'admin' | 'head'
-
-    // Check policy
-    let approvalStatus = 'approved';
-
-    if (policy === 'head_only') {
-      if (userRole !== 'head') {
-        return res.status(403).json({ status: 'error', message: 'Only the Community Head can create groups.' });
-      }
-    } else if (policy === 'head_admin' || policy === 'head_and_admin') {
-      if (userRole !== 'head' && userRole !== 'admin') {
-        return res.status(403).json({ status: 'error', message: 'Only the Community Head or Admin can create groups.' });
-      }
-    } else if (policy === 'verified_with_approval' || policy === 'verified_members_approval') {
-      // Any verified member — but needs approval from head
-      if (userRole !== 'head') {
-        approvalStatus = 'pending';
-      }
+    // Who may create follows the community's policy (see groupCreationAccess)
+    const access = await groupCreationAccess(req.user);
+    if (!access.allowed) {
+      return res.status(access.status).json({ status: 'error', message: access.reason });
     }
-    // 'verified_members_instant' | 'verified_instant' — any verified member, instant approval
-    // (no extra check needed — falls through with approvalStatus = 'approved')
+    const community = access.community;
+    const communityId = community._id;
+    const approvalStatus = access.needsApproval ? 'pending' : 'approved';
 
     // Handle avatar upload
     let avatarUrl = null;

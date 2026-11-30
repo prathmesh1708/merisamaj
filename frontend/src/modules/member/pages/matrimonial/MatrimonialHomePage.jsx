@@ -11,7 +11,7 @@ import {
 } from 'lucide-react';
 import { useData } from '../../context/DataProvider';
 import { useMatrimonial } from './MatrimonialContext';
-import { matrimonialChatService, matrimonialProfileService, matrimonialMarriageService, matrimonialShortlistService } from '../../../../core/api/matrimonialService';
+import { matrimonialChatService, matrimonialProfileService, matrimonialMarriageService, matrimonialShortlistService, matrimonialModerationService } from '../../../../core/api/matrimonialService';
 import ReopenProfileSheet from './components/ReopenProfileSheet';
 import PlanLockScreen from './components/PlanLockScreen';
 import { MatrimonialVisibilityManager } from './components/MatrimonialVisibilityManager';
@@ -377,6 +377,20 @@ const MatrimonialHomePage = () => {
     }
   }, [location.search]); // eslint-disable-line react-hooks/exhaustive-deps
   const [contactsTab, setContactsTab] = useState('viewed-my'); // 'viewed-my' | 'i-viewed'
+  // Contact Views data (null = loading): who viewed my contact / contacts I viewed
+  const [contactViewsOfMe, setContactViewsOfMe] = useState(null);   // { items, total, locked }
+  const [contactsIViewed, setContactsIViewed] = useState(null);     // items
+  useEffect(() => {
+    if (currentSubView !== 'contacts') return undefined;
+    let cancelled = false;
+    matrimonialModerationService.getWhoViewedMyContact()
+      .then(res => { if (!cancelled) setContactViewsOfMe(res.data?.data || { items: [], total: 0, locked: false }); })
+      .catch(() => { if (!cancelled) setContactViewsOfMe({ items: [], total: 0, locked: false }); });
+    matrimonialModerationService.getContactsIViewed()
+      .then(res => { if (!cancelled) setContactsIViewed(res.data?.data?.items || []); })
+      .catch(() => { if (!cancelled) setContactsIViewed([]); });
+    return () => { cancelled = true; };
+  }, [currentSubView]);
   const [shortlistTab, setShortlistTab] = useState('they-shortlisted'); // 'they-shortlisted' | 'i-shortlisted'
   // Shortlisted view data: null = loading. Both tabs load when the view opens, and
   // "I Shortlisted" reloads when the member stars / un-stars someone elsewhere.
@@ -1841,19 +1855,65 @@ const MatrimonialHomePage = () => {
 
           {/* Pink Alert Banner & Empty state layout (Cloned from Image 4) */}
           <div className="flex-1 bg-white p-4 flex flex-col overflow-y-auto">
-            {contactsTab === 'viewed-my' && (
-              <div className="bg-rose-50/70 border border-rose-100/60 rounded-xl p-4 flex items-center justify-between text-left gap-3 mb-6">
-                <p className="text-[12px] text-rose-700 leading-relaxed font-extrabold">
-                  Upgrade to a paid membership to view the matches who visited your profile!
-                </p>
-                <div className="w-10 h-10 bg-rose-100 rounded-full flex items-center justify-center text-rose-500 shrink-0 select-none">
-                  <Lock size={18} />
+            {(() => {
+              const isOfMe = contactsTab === 'viewed-my';
+              const data = isOfMe ? contactViewsOfMe : (contactsIViewed ? { items: contactsIViewed, total: contactsIViewed.length, locked: false } : null);
+              if (data === null) {
+                return <p className="text-slate-400 text-center py-10 font-semibold text-[13px]">Loading...</p>;
+              }
+              if (isOfMe && data.locked && data.total > 0) {
+                return (
+                  <div className="flex-1 flex flex-col items-center justify-center py-12 text-center">
+                    <div className="w-14 h-14 mx-auto rounded-full bg-rose-50 flex items-center justify-center mb-3">
+                      <Lock size={22} className="text-rose-500" />
+                    </div>
+                    <p className="text-[14px] font-bold text-slate-700">
+                      {data.total} {data.total === 1 ? 'person has' : 'people have'} viewed your contact
+                    </p>
+                    <p className="text-[12px] text-slate-400 mt-1 max-w-[260px] mx-auto">Upgrade your plan to see who they are.</p>
+                    <button onClick={() => navigate('/member/matrimonial/subscription')}
+                      className="mt-4 px-5 py-2.5 bg-rose-500 text-white rounded-full text-[12.5px] font-black active:scale-95">
+                      Upgrade to view
+                    </button>
+                  </div>
+                );
+              }
+              if (data.items.length > 0) {
+                return (
+                  <div className="space-y-3">
+                    {data.items.map(item => (
+                      <ShortlistRow
+                        key={item._id}
+                        profile={item.profileId}
+                        date={item.viewedAt}
+                        dateLabel={isOfMe ? 'Viewed your contact on' : 'You viewed on'}
+                        onOpen={() => navigate(`/member/matrimonial/${item.profileId._id}`)}
+                      />
+                    ))}
+                  </div>
+                );
+              }
+              return (
+                <div className="flex-1 flex flex-col items-center justify-center py-8 text-center">
+                  <div className="w-20 h-20 bg-rose-50/50 rounded-full flex items-center justify-center mb-6 relative">
+                    <div className="w-14 h-14 bg-rose-100 rounded-2xl flex items-center justify-center text-rose-500 shadow-sm">
+                      <PhoneCall size={24} />
+                    </div>
+                  </div>
+                  <h4 className="text-[15px] font-black text-slate-850">
+                    {isOfMe ? 'No one has viewed your contact yet' : "You haven't viewed any contacts yet"}
+                  </h4>
+                  <p className="text-[12px] text-slate-400 font-semibold mt-2 leading-relaxed max-w-[260px] mx-auto">
+                    {isOfMe
+                      ? 'When a match you are connected with views your contact details, they appear here.'
+                      : 'When you call a connected match from their profile, they appear here.'}
+                  </p>
                 </div>
-              </div>
-            )}
+              );
+            })()}
 
-            {/* Empty state illustration block */}
-            <div className="flex-1 flex flex-col items-center justify-center py-8 text-center">
+            {/* Old static placeholder (kept hidden) */}
+            <div className="hidden">
               <div className="w-20 h-20 bg-rose-50/50 rounded-full flex items-center justify-center mb-6 relative">
                 <div className="w-14 h-14 bg-rose-100 rounded-2xl flex items-center justify-center text-rose-500 shadow-sm">
                   <PhoneCall size={24} />

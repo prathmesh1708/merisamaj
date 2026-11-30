@@ -17,6 +17,18 @@ const OPEN_STATUSES = ['pending', 'approved'];
 /**
  * Get current user's referral info and balance
  */
+// @desc    Is the referral program on? (Admin → Referral → Program ON/OFF)
+//          When OFF the app hides Refer & Earn everywhere; points are not awarded anyway.
+// @route   GET /api/v1/member/referral/status
+exports.getProgramStatus = async (req, res) => {
+  try {
+    const config = await referralService.getOrCreateConfig();
+    res.json({ success: true, data: { active: config.isActive !== false } });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+};
+
 exports.getMyReferralInfo = async (req, res) => {
   try {
     let user = await User.findById(req.user._id).select('referralCode pointsBalance pointsReserved totalPointsEarned pointsRedeemed name avatar createdAt').lean();

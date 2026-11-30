@@ -6,7 +6,7 @@ const mongoose = require('mongoose');
  */
 const otpCodeSchema = new mongoose.Schema({
   phone: { type: String, required: true, index: true },        // 10 digits
-  purpose: { type: String, enum: ['register', 'reset_password'], required: true },
+  purpose: { type: String, enum: ['register', 'reset_password', 'change_phone'], required: true },
   codeHash: { type: String, required: true },
   expiresAt: { type: Date, required: true },
   attempts: { type: Number, default: 0 },                      // wrong guesses

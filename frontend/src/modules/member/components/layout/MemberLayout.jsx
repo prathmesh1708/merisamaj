@@ -15,11 +15,14 @@ import { Avatar } from '../common/Avatar';
 import { ApprovalRequiredModal } from '../common/ApprovalRequiredModal';
 import { isMemberApproved } from '../../utils/approvalUtils';
 import { useNotifications } from '../../context/NotificationContext';
+import { useReferralProgramActive } from '../../hooks/useReferralProgram';
 
 const hiddenPaths = ['/member/events', '/member/groups', '/member/notifications', '/member/splash', '/member/login', '/member/setup-profile', '/member/select-community', '/member/verify-otp', '/member/chat/room', '/member/chat/call'];
 const sideNavHiddenPaths = ['/member/events', '/member/groups', '/member/notifications', '/member/splash', '/member/login', '/member/setup-profile', '/member/select-community', '/member/verify-otp'];
 
 export const MemberLayout = () => {
+  // Admin's referral program ON/OFF (hides Refer & Earn when OFF)
+  const referralProgramActive = useReferralProgramActive();
   const location = useLocation();
   const navigate = useNavigate();
   const { isMobileMenuOpen, setMobileMenuOpen, currentUser } = useData();
@@ -113,7 +116,9 @@ export const MemberLayout = () => {
     '/member/referral': 'referralEnabled', '/member/professional': 'directoryEnabled',
     '/member/leadership': 'leadershipEnabled'
   };
-  const visibleMenuItems = menuItems.filter(item => !menuModuleByPath[item.path] || moduleSettings[menuModuleByPath[item.path]] !== false);
+  const visibleMenuItems = menuItems.filter(item =>
+    (!menuModuleByPath[item.path] || moduleSettings[menuModuleByPath[item.path]] !== false) &&
+    (item.path !== '/member/referral' || referralProgramActive !== false)); // Admin's program ON/OFF
 
   return (
     <div className="relative w-full h-[100dvh] bg-surface flex flex-col md:flex-row overflow-hidden">

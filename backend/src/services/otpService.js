@@ -20,7 +20,7 @@ const MAX_ATTEMPTS = 5;
 const VERIFIED_WINDOW_MS = 30 * 60 * 1000;
 const DEV_OTP = '123456';
 
-const PURPOSES = { register: 'register', reset_password: 'reset_password', forgot: 'reset_password', reset: 'reset_password' };
+const PURPOSES = { register: 'register', reset_password: 'reset_password', forgot: 'reset_password', reset: 'reset_password', change_phone: 'change_phone' };
 
 class OtpError extends Error {
   constructor(message, status = 400) {

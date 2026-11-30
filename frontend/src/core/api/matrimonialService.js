@@ -104,6 +104,10 @@ export const matrimonialModerationService = {
   unblockUser:     (userId) => axiosPrivate.delete(`${BASE}/block/${userId}`),
   getBlockedUsers: ()       => axiosPrivate.get(`${BASE}/blocked`),
   reportProfile:   (data)   => axiosPrivate.post(`${BASE}/report`, data),
+  // Contact Views: tapped Call on a connected profile / my history / who viewed mine
+  recordContactView:    (profileId) => axiosPrivate.post(`${BASE}/contact-views`, { profileId }),
+  getContactsIViewed:   ()          => axiosPrivate.get(`${BASE}/contact-views/mine`),
+  getWhoViewedMyContact: ()         => axiosPrivate.get(`${BASE}/contact-views/of-me`),
 };
 
 // ─── Notifications ────────────────────────────────────────────────────────────

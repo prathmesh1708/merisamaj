@@ -14,7 +14,7 @@ const { findOrCreateConversation } = require('../../services/conversationService
 const { createMessage } = require('../../services/messageService');
 const { notifyOfficialPost } = require('../../services/notificationService');
 const { applyScopeFilter, inheritTenantPayload, adminRoles } = require('../../utils/queryScopeHelper');
-const { getHiddenAuthorIds, canViewContentOf } = require('../../services/socialVisibilityService');
+const { getHiddenAuthorIds, canViewContentOf, otherSubCommunityAuthorIds } = require('../../services/socialVisibilityService');
 const { getActiveSubscription } = require('../../middleware/subscriptionMiddleware');
 const cloudinary = require('cloudinary').v2;
 const config = require('../../config/config');
@@ -164,7 +164,8 @@ exports.getPosts = async (req, res) => {
     ).catch(() => {});
 
     // Hide non-married members and private accounts the viewer doesn't follow
-    const hiddenAuthors = await getHiddenAuthorIds(req.user);
+    // …and posts from other sub-communities (feeds are per sub-community)
+    const hiddenAuthors = [...await getHiddenAuthorIds(req.user), ...await otherSubCommunityAuthorIds(req.user)];
     if (hiddenAuthors.length) filter.userId = { $nin: hiddenAuthors };
 
     const posts = await Post.find(filter)
@@ -1023,7 +1024,8 @@ exports.searchSocial = async (req, res) => {
       $text: { $search: query }
     };
     const filter = applyScopeFilter(req, baseFilter, { skipCityScope: true });
-    const hiddenAuthors = await getHiddenAuthorIds(req.user);
+    // …and posts from other sub-communities (feeds are per sub-community)
+    const hiddenAuthors = [...await getHiddenAuthorIds(req.user), ...await otherSubCommunityAuthorIds(req.user)];
     if (hiddenAuthors.length) filter.userId = { $nin: hiddenAuthors };
 
     const posts = await Post.find(filter)

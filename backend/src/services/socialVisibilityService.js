@@ -81,7 +81,29 @@ const getHiddenAuthorIds = async (viewer) => {
   return [...hidden].map(id => new mongoose.Types.ObjectId(id));
 };
 
+/**
+ * Social feeds are per sub-community (user's choice 2026-11-30): City Feed = my
+ * sub-community in my city, Community Feed = my sub-community in every city.
+ * Returns the authors to leave out — accounts in my community whose sub-community
+ * is set and is not mine. Authors without a sub-community (e.g. Heads serving the
+ * whole community) and my own posts stay visible. Admins, and members who have no
+ * sub-community yet, see the whole community.
+ */
+const otherSubCommunityAuthorIds = async (viewer) => {
+  const mySub = String(viewer?.subCommunity || '').trim();
+  if (!mySub || isAdminViewer(viewer)) return [];
+  const cid = viewer.communityId?._id || viewer.communityId;
+  if (!cid) return [];
+  const esc = mySub.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return User.find({
+    $or: [{ communityId: cid }, { assignedCommunityIds: cid }],
+    _id: { $ne: viewer._id },
+    subCommunity: { $nin: [null, ''], $not: new RegExp(`^\\s*${esc}\\s*$`, 'i') }
+  }).distinct('_id');
+};
+
 module.exports = {
+  otherSubCommunityAuthorIds,
   ALWAYS_VISIBLE_ROLES,
   notMarriedFilter,
   isHiddenOnSocial,

@@ -167,6 +167,7 @@ const validateUpdateProfile = (req, res, next) => {
     'isPrivate', 'phonePrivacy', 'emailPrivacy', 'familyPrivacy',
     'isFaceVerified', // isAadharVerified is server-only (Aadhaar OTP)
     'avatar', 'cover', 'avatarFile', 'photo', 'deviceToken',
+    'onboardingCompleted', // only ever set to true, and only when steps 2-3 are filled
   ];
   sanitizeBody(req, ALLOWED_FIELDS);
 

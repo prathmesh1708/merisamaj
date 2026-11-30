@@ -27,6 +27,23 @@ router.get('/test', (req, res) => {
   });
 });
 
+// ─── Registration must be finished first ─────────────────────────────────────
+// A member who skipped onboarding steps can log in only to finish them (onboarding
+// uses /auth/* endpoints). Everything here except notifications and the home
+// content is refused until then. Heads and admins are never blocked.
+const { isRegistrationComplete, nextRegistrationStep } = require('../../utils/registration');
+const REGISTRATION_OPEN_PATHS = ['/notifications', '/app-content', '/test'];
+router.use((req, res, next) => {
+  if (isRegistrationComplete(req.user)) return next();
+  if (REGISTRATION_OPEN_PATHS.some(p => req.path === p || req.path.startsWith(p + '/'))) return next();
+  return res.status(403).json({
+    status: 'error',
+    code: 'REGISTRATION_INCOMPLETE',
+    nextStep: nextRegistrationStep(req.user),
+    message: 'Please complete your registration first.'
+  });
+});
+
 // Report a post, comment, story, chat message or member (Child Safety Standards Policy)
 router.post('/safety-reports', require('../../controllers/safetyReportController').createReport);
 

@@ -31,6 +31,7 @@ router.patch('/invitations/:invitationId/decline', groupCtrl.declineInvitation);
 
 // Static member routes
 router.get('/mine',   groupCtrl.getMyGroups);
+router.get('/can-create', groupCtrl.getCreateAccess);   // before '/:id'
 
 // ─── Group CRUD ───────────────────────────────────────────────────────────────
 router.post('/',      uploadSinglePhoto, groupCtrl.createGroup);

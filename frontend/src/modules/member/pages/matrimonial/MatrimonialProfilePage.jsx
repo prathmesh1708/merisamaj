@@ -645,6 +645,7 @@ View plans?`)) navigate('/member/matrimonial/subscription');
 
           {isConnected && (
             <a href={`tel:${profile.userId?.phone}`}
+              onClick={() => { matrimonialModerationService.recordContactView(profile._id).catch(() => {}); }}
               className="w-11 h-11 min-[380px]:w-12 min-[380px]:h-12 shrink-0 rounded-xl bg-emerald-50 border border-emerald-200 flex items-center justify-center text-emerald-500 active:scale-90">
               <Phone size={21} />
             </a>

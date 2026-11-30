@@ -6,11 +6,14 @@ import { useAuth } from '../../../../core/auth/useAuth';
 import { useHeadAuth } from '../../../head/auth/useHeadAuth';
 import { useNotifications } from '../../context/NotificationContext';
 import { isMemberApproved, showApprovalRequiredNotice } from '../../utils/approvalUtils';
+import { useReferralProgramActive } from '../../hooks/useReferralProgram';
 
 const tabPaths = ['/member/home', '/member/social', '/member/matrimonial', '/member/directory', '/member/profile'];
 const hiddenPaths = ['/member/events', '/member/groups', '/member/notifications', '/member/splash', '/member/login', '/member/setup-profile', '/member/select-community', '/member/verify-otp'];
 
 export const SideNav = () => {
+  // Admin's referral program ON/OFF (called before any early return)
+  const referralProgramActive = useReferralProgramActive();
   const location = useLocation();
   const { logoutUser, currentUser } = useData();
   const { auth } = useAuth();
@@ -36,7 +39,8 @@ export const SideNav = () => {
   const chatEnabled = communitySettings.chatEnabled !== false;
   const directoryEnabled = communitySettings.directoryEnabled !== false;
   const memberDirectoryEnabled = communitySettings.memberDirectoryEnabled !== false;
-  const referralEnabled = communitySettings.referralEnabled !== false;
+  // Community module on AND Admin's referral program ON
+  const referralEnabled = communitySettings.referralEnabled !== false && referralProgramActive !== false;
 
   const navItems = [
     { name: 'Home', path: '/member/home', icon: Home },

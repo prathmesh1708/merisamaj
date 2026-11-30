@@ -70,6 +70,85 @@ exports.getShortlist = async (req, res) => {
   }
 };
 
+// ─── Contact Views ────────────────────────────────────────────────────────────
+// Recorded when a member taps Call on a connected profile (accepted interest only).
+exports.recordContactView = async (req, res) => {
+  try {
+    const ContactView = require('../../models/ContactView');
+    const InterestRequest = require('../../models/InterestRequest');
+    const profile = await MatrimonialProfile.findOne({ _id: req.body?.profileId, isDeleted: false }).select('_id userId').lean();
+    if (!profile) return res.status(404).json({ status: 'error', message: 'Profile not found.' });
+    if (String(profile.userId) === String(req.user._id)) return res.json({ status: 'success' });
+    const connected = await InterestRequest.exists({
+      status: 'accepted',
+      $or: [
+        { senderId: req.user._id, receiverId: profile.userId },
+        { senderId: profile.userId, receiverId: req.user._id }
+      ]
+    });
+    if (!connected) return res.status(403).json({ status: 'error', message: 'Contact details are shared only after an interest is accepted.' });
+    await ContactView.findOneAndUpdate(
+      { viewerId: req.user._id, ownerId: profile.userId },
+      { $set: { profileId: profile._id, lastViewedAt: new Date() }, $inc: { count: 1 } },
+      { upsert: true, setDefaultsOnInsert: true }
+    );
+    res.json({ status: 'success' });
+  } catch (err) {
+    res.status(500).json({ status: 'error', message: err.message });
+  }
+};
+
+// Shared: rows → [{ _id, viewedAt, count, profileId: <profile as this member may see it> }]
+const presentContactRows = async (viewerUserId, rows, otherUserIdOf) => {
+  const otherIds = rows.map(otherUserIdOf);
+  const profiles = await MatrimonialProfile.find({ userId: { $in: otherIds }, isDeleted: false })
+    .populate('userId', 'name avatar verificationStatus isAadharVerified aadhaarVerifiedName')
+    .lean({ virtuals: true });
+  const shown = await presentProfiles(viewerUserId, profiles);
+  const byUser = new Map(profiles.map(p => [String(p.userId?._id || p.userId), p]));
+  return rows
+    .map(r => {
+      const raw = byUser.get(String(otherUserIdOf(r)));
+      return raw ? { _id: r._id, viewedAt: r.lastViewedAt, count: r.count, profileId: shown.get(String(raw._id)) || null } : null;
+    })
+    .filter(r => r && r.profileId);
+};
+
+// "Contacts viewed by me" — my own history (not a plan feature)
+exports.getContactsIViewed = async (req, res) => {
+  try {
+    const ContactView = require('../../models/ContactView');
+    const rows = await ContactView.find({ viewerId: req.user._id }).sort({ lastViewedAt: -1 }).limit(200).lean();
+    const items = await presentContactRows(req.user._id, rows, r => r.ownerId);
+    res.json({ status: 'success', data: { items, total: items.length } });
+  } catch (err) {
+    res.status(500).json({ status: 'error', message: err.message });
+  }
+};
+
+// "Viewed my contact" — who looked at my number. Like visitors, seeing WHO needs the
+// plan (contactDetailsAccess); without it only the count is sent.
+exports.getWhoViewedMyContact = async (req, res) => {
+  try {
+    const ContactView = require('../../models/ContactView');
+    const blocks = await UserBlock.find({ $or: [{ userId: req.user._id }, { blockedUserId: req.user._id }] }).select('userId blockedUserId').lean();
+    const blocked = new Set(blocks.flatMap(b => [String(b.userId), String(b.blockedUserId)]));
+    blocked.delete(String(req.user._id));
+    const rows = (await ContactView.find({ ownerId: req.user._id }).sort({ lastViewedAt: -1 }).limit(200).lean())
+      .filter(r => !blocked.has(String(r.viewerId)));
+
+    const { getEffectiveFeatures } = require('../../middleware/subscriptionMiddleware');
+    const { features } = await getEffectiveFeatures(req.user._id);
+    if (!features.contactDetailsAccess) {
+      return res.json({ status: 'success', data: { items: [], total: rows.length, locked: true } });
+    }
+    const items = await presentContactRows(req.user._id, rows, r => r.viewerId);
+    res.json({ status: 'success', data: { items, total: items.length, locked: false } });
+  } catch (err) {
+    res.status(500).json({ status: 'error', message: err.message });
+  }
+};
+
 // ─── Who Shortlisted Me ───────────────────────────────────────────────────────
 // The "They Shortlisted" tab. Seeing WHO is the same kind of information as profile
 // visitors, so it follows the plan's visitorHistory feature: with it, the profiles

@@ -18,6 +18,10 @@ export const groupService = {
   getGroups: (params = {}) =>
     axiosPrivate.get(BASE, { params }),
 
+  /** May I create a group? { allowed, needsApproval, reason } (community policy) */
+  getCreateAccess: () =>
+    axiosPrivate.get(`${BASE}/can-create`),
+
   /** Get groups I'm a member of */
   getMyGroups: () =>
     axiosPrivate.get(`${BASE}/mine`),

@@ -12,6 +12,7 @@ import { getMemberById } from '../../services/directoryApi';
 import { resolvePostMediaUrl, isMediaVideo } from '../../utils/mediaUtils';
 import { cropImageFile } from '../../../../core/components/ImageCropper';
 import { isLocalHead, isCommunityHead, isAdminReviewer, canReviewRequests } from '../../utils/headRoles';
+import { useReferralProgramActive } from '../../hooks/useReferralProgram';
 
 // ── Profile Post Thumbnail Component (Handles media aliases, resolution & graceful fallbacks) ──
 const ProfilePostThumbnail = ({ post, onClick }) => {
@@ -72,6 +73,8 @@ const ProfilePostThumbnail = ({ post, onClick }) => {
 };
 
 const MyProfilePage = () => {
+  // Admin's referral program ON/OFF (hides Refer & Earn when OFF)
+  const referralProgramActive = useReferralProgramActive();
   const navigate = useNavigate();
   const { memberId } = useParams();
   const location = useLocation();
@@ -619,7 +622,8 @@ const MyProfilePage = () => {
         <div className="flex items-center gap-2">
           {isMe && (
             <>
-              <button 
+              {referralProgramActive !== false && (
+              <button
                 onClick={() => navigate('/member/referral')}
                 title="Refer & Earn Rewards"
                 className="px-2.5 py-1.5 rounded-xl bg-purple-50 hover:bg-purple-100/70 text-[#7C3AED] border border-purple-200/60 flex items-center gap-1 text-xs font-black shadow-xs press-scale transition-all"
@@ -627,6 +631,7 @@ const MyProfilePage = () => {
                 <Gift size={15} />
                 <span className="hidden xs:inline">Refer & Earn</span>
               </button>
+              )}
               <button 
                 onClick={() => navigate('/member/settings')}
                 className="w-9 h-9 rounded-xl bg-slate-50 border border-slate-200/60 flex items-center justify-center text-slate-700 hover:bg-purple-50 transition-all press-scale"

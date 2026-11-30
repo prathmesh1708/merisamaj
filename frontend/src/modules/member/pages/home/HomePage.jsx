@@ -23,6 +23,7 @@ import { isMemberApproved, showApprovalRequiredNotice } from '../../utils/approv
 import { isRealPhoto, getInitials } from '../../../../core/utils/photo';
 import { optimizeImage } from '../../../../core/utils/optimizeImage';
 import LanguageSwitcher from '../../../../core/i18n/LanguageSwitcher';
+import { useReferralProgramActive } from '../../hooks/useReferralProgram';
 
 
 
@@ -195,6 +196,8 @@ const popupExpired = (n) => {
 const canPopUp = (n) => n?.type === 'admin_broadcast' && !popupDismissed(n) && !popupExpired(n);
 
 const HomePage = () => {
+  // Admin's referral program ON/OFF (hides Refer & Earn when OFF)
+  const referralProgramActive = useReferralProgramActive();
   const navigate = useNavigate();
   const { auth } = useAuth();
   const { latestNotification, decrementUnreadCount } = useNotifications();
@@ -482,7 +485,7 @@ const HomePage = () => {
     if (path.startsWith('/member/census')) return moduleSettings.censusEnabled !== false;
     if (path.startsWith('/member/leadership')) return moduleSettings.leadershipEnabled !== false;
     if (path.startsWith('/member/family') || path.startsWith('/member/profile/family')) return moduleSettings.familyEnabled !== false;
-    if (path.startsWith('/member/referral')) return moduleSettings.referralEnabled !== false;
+    if (path.startsWith('/member/referral')) return moduleSettings.referralEnabled !== false && referralProgramActive !== false;
     if (path.includes('/success-stories')) return moduleSettings.successStoriesEnabled !== false && moduleSettings.matrimonialEnabled !== false;
     if (path.startsWith('/member/matrimonial')) return moduleSettings.matrimonialEnabled !== false;
     if (path.startsWith('/member/chat')) return moduleSettings.chatEnabled !== false;
@@ -1721,10 +1724,12 @@ const HomePage = () => {
           <div className="mx-3 mt-8 mb-6 h-[1px] bg-gradient-to-r from-transparent via-purple-200/40 to-transparent" />
           </>)}
 
-          {/* ─── REFER & EARN BANNER ─── */}
+          {/* ─── REFER & EARN BANNER ─── (only while Admin has the program ON) */}
+          {referralProgramActive === true && moduleSettings.referralEnabled !== false && (
           <div className="px-3 mb-8">
             <ReferAndEarnBanner />
           </div>
+          )}
 
           {/* ─── SECTION DIVIDER ─── */}
           <div className="mx-3 mt-2 mb-6 h-[1px] bg-gradient-to-r from-transparent via-purple-200/40 to-transparent" />
