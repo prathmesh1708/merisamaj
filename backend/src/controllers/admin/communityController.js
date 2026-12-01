@@ -854,6 +854,54 @@ exports.getSubCommunityStats = async (req, res) => {
 };
 
 // ─────────────────────────────────────────────
+// @desc    People behind the community's stat cards (same filters as the counts in
+//          getSubCommunityStats), so the admin can click a number and see who it is.
+// @route   GET /api/v1/admin/communities/:id/people?type=community_heads|local_heads|sub_heads|users&q=
+// @access  Admin
+// ─────────────────────────────────────────────
+const PEOPLE_FILTERS = {
+  community_heads: { role: 'head' },
+  local_heads: { role: 'sub_head', accountType: 'local_head' },
+  sub_heads: { role: 'sub_head', accountType: { $in: ['community_sub_head', 'local_sub_head'] } },
+  users: {}
+};
+const PEOPLE_LIMIT = 300;
+
+exports.getCommunityPeople = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const type = String(req.query.type || '');
+    if (!PEOPLE_FILTERS[type]) {
+      return res.status(400).json({ status: 'error', message: 'Unknown list type' });
+    }
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(400).json({ status: 'error', message: 'Invalid community id' });
+    }
+
+    const filter = { communityId: id, accountStatus: { $ne: 'deleted' }, ...PEOPLE_FILTERS[type] };
+    const q = String(req.query.q || '').trim().slice(0, 60);
+    if (q) {
+      const regex = new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
+      filter.$or = [{ name: regex }, { phone: regex }, { email: regex }, { city: regex }, { subCommunity: regex }];
+    }
+
+    const [total, people] = await Promise.all([
+      User.countDocuments(filter),
+      User.find(filter)
+        .select('name phone email avatar city subCommunity group role accountType designation accountStatus memberId createdAt')
+        .sort({ name: 1 })
+        .limit(PEOPLE_LIMIT)
+        .lean()
+    ]);
+
+    res.json({ status: 'success', data: { total, limit: PEOPLE_LIMIT, people } });
+  } catch (error) {
+    console.error('getCommunityPeople error:', error);
+    res.status(500).json({ status: 'error', message: 'Failed to load the list' });
+  }
+};
+
+// ─────────────────────────────────────────────
 // @desc    Toggle a single sub-community's active/inactive flag
 // @route   PATCH /api/v1/admin/communities/:id/sub-communities/:subId/toggle
 // @access  Admin

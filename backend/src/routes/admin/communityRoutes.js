@@ -57,6 +57,10 @@ router.patch('/:id/toggle-status', authorize('admin'), toggleCommunityStatus);
 // GET    /api/v1/admin/communities/:id/deletion-impact?subCommunity= → counts for the delete confirmation
 router.get('/:id/deletion-impact', authorize('admin'), require('../../controllers/admin/communityController').getDeletionImpact);
 
+// GET    /api/v1/admin/communities/:id/people?type=community_heads|local_heads|sub_heads|users&q=
+//        → who is behind each stat card on the community page
+router.get('/:id/people', authorize('admin'), require('../../controllers/admin/communityController').getCommunityPeople);
+
 // DELETE /api/v1/admin/communities/:id
 router.delete('/:id', authorize('admin'), deleteCommunity);
 

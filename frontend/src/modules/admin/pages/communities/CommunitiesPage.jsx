@@ -32,6 +32,7 @@ import { axiosPrivate } from '../../../../core/api/axiosPrivate';
 import { cropImageFile } from '../../../../core/components/ImageCropper';
 import ModuleAccessPicker, { saveModuleAccess } from '../../../../core/permissions/ModuleAccessPicker';
 import CommunityRequestsPanel from './CommunityRequestsPanel';
+import CommunityPeopleModal from './CommunityPeopleModal';
 
 // ─────────────────────────────────────────────
 // Head module permission controls (matching CommunityHeadForm)
@@ -3272,6 +3273,8 @@ const SubCommunityLocationView = ({
   const [editingSub, setEditingSub] = useState(null); // { id, name }
   const [moduleSubTarget, setModuleSubTarget] = useState(null);
   const [selectedSubCommunity, setSelectedSubCommunity] = useState(null); // Active Sub-Community for Image 2 view (e.g. Rathore)
+  const [peopleModal, setPeopleModal] = useState(null); // { type, title } — list behind a stat box
+  const subGridRef = useRef(null);
 
   // Direct Leader Creation & Permissions State (4-Step Wizard matching CommunityHeadForm)
   const [assignLeaderModal, setAssignLeaderModal] = useState(null); // { sub, grp, accountType }
@@ -3784,42 +3787,40 @@ const SubCommunityLocationView = ({
         </div>
       </div>
 
-      {/* Top Stats Summary Strip + "+ Add New Sub-Community" Button */}
+      {/* Top Stats Summary Strip + "+ Add New Sub-Community" Button.
+          Every box is a button: Sub Communities scrolls to the cards below,
+          the others open the list of people behind the number. */}
       <div className="subcomm-stats-strip">
         {/* Stat 1: Active Sub-Communities */}
-        <div className="strip-stat-box bg-lavender-strip">
+        <button
+          type="button"
+          className="strip-stat-box strip-stat-btn bg-lavender-strip"
+          title="Show the sub-community cards"
+          onClick={() => subGridRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+        >
           <div className="strip-stat-icon text-indigo">🏷️</div>
           <div className="strip-stat-num">{displaySubCommunities.length}</div>
           <div className="strip-stat-label">Sub Communities</div>
-        </div>
+        </button>
 
-        {/* Stat 2: Total Community Heads (Warm Amber) */}
-        <div className="strip-stat-box bg-amber-strip">
-          <div className="strip-stat-icon text-amber">👥</div>
-          <div className="strip-stat-num">{totalCommunityHeadsCount}</div>
-          <div className="strip-stat-label">Total Community Heads</div>
-        </div>
-
-        {/* Stat 3: Total Local Heads (Light Blue) */}
-        <div className="strip-stat-box bg-sky-strip">
-          <div className="strip-stat-icon text-sky">👤</div>
-          <div className="strip-stat-num">{totalLocalHeadsCount}</div>
-          <div className="strip-stat-label">Total Local Heads</div>
-        </div>
-
-        {/* Stat 4: Total Sub Community Heads (Light Red) */}
-        <div className="strip-stat-box bg-rose-strip">
-          <div className="strip-stat-icon text-rose">👥</div>
-          <div className="strip-stat-num">{totalSubCommunityHeadsCount}</div>
-          <div className="strip-stat-label">Sub Community Heads</div>
-        </div>
-
-        {/* Stat 5: Total Users (Light Mint Green) */}
-        <div className="strip-stat-box bg-mint-strip">
-          <div className="strip-stat-icon text-emerald">👥</div>
-          <div className="strip-stat-num">{totalUsersCount.toLocaleString()}</div>
-          <div className="strip-stat-label">Total Users</div>
-        </div>
+        {[
+          { type: 'community_heads', icon: '👥', iconCls: 'text-amber', bg: 'bg-amber-strip', count: totalCommunityHeadsCount, label: 'Total Community Heads' },
+          { type: 'local_heads', icon: '👤', iconCls: 'text-sky', bg: 'bg-sky-strip', count: totalLocalHeadsCount, label: 'Total Local Heads' },
+          { type: 'sub_heads', icon: '👥', iconCls: 'text-rose', bg: 'bg-rose-strip', count: totalSubCommunityHeadsCount, label: 'Sub Community Heads' },
+          { type: 'users', icon: '👥', iconCls: 'text-emerald', bg: 'bg-mint-strip', count: totalUsersCount, label: 'Total Users' }
+        ].map(stat => (
+          <button
+            key={stat.type}
+            type="button"
+            className={`strip-stat-box strip-stat-btn ${stat.bg}`}
+            title={`View ${stat.label.replace(/^Total /, '')}`}
+            onClick={() => setPeopleModal({ type: stat.type, title: stat.label.replace(/^Total /, '') })}
+          >
+            <div className={`strip-stat-icon ${stat.iconCls}`}>{stat.icon}</div>
+            <div className="strip-stat-num">{Number(stat.count || 0).toLocaleString()}</div>
+            <div className="strip-stat-label">{stat.label}</div>
+          </button>
+        ))}
 
         {/* Action Button: + Add Sub-Community */}
         <div className="strip-action-box">
@@ -3833,7 +3834,18 @@ const SubCommunityLocationView = ({
         </div>
       </div>
 
+      {peopleModal && (
+        <CommunityPeopleModal
+          communityId={communityId}
+          communityName={comm.name}
+          type={peopleModal.type}
+          title={peopleModal.title}
+          onClose={() => setPeopleModal(null)}
+        />
+      )}
+
       {/* Main Sub-Communities Grid matching Image 1 */}
+      <div ref={subGridRef} style={{ scrollMarginTop: '16px' }} />
       {loading ? (
         <div className="communities-loading">
           <div className="communities-spinner" />
@@ -5958,6 +5970,15 @@ const COMMUNITIES_PAGE_STYLES = `
     align-items: center;
     justify-content: center;
   }
+  .strip-stat-btn {
+    font: inherit;
+    color: inherit;
+    cursor: pointer;
+    width: 100%;
+    transition: transform 0.15s ease, box-shadow 0.15s ease;
+  }
+  .strip-stat-btn:hover { transform: translateY(-2px); box-shadow: 0 6px 16px rgba(15, 23, 42, 0.08); }
+  .strip-stat-btn:focus-visible { outline: 2px solid #4f46e5; outline-offset: 2px; }
   .bg-lavender-strip { background: #f5f3ff; border: 1px solid #ede9fe; }
   .bg-amber-strip    { background: #fffbeb; border: 1px solid #fef3c7; }
   .bg-sky-strip      { background: #f0f9ff; border: 1px solid #e0f2fe; }
