@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { 
   X, CheckCircle, ChevronRight, ChevronLeft, Shield, Building2, User, Key,
   LayoutDashboard, Wallet, Vote, Send, Users, Calendar, Briefcase, Heart, HeartHandshake, Home, Mail, Share2, Award, LayoutTemplate, Eye, EyeOff, Upload, MapPin
@@ -1227,8 +1227,13 @@ const SubCommunityModuleSettingsPanel = ({ community, subCommunity, onClose, onU
   const [error, setError] = useState('');
   const parentSettings = community.settings || {};
   const enabled = (key) => parentSettings[key] !== false && (typeof settings[key] === 'boolean' ? settings[key] : true);
-  const toggle = (key) => {
-    if (parentSettings[key] === false) return;
+  const toggle = (key, label) => {
+    // Off for the whole community: a sub-community can't turn it on by itself
+    if (parentSettings[key] === false) {
+      setError(`"${label}" is off for all of ${community.name}. Turn it on first in Communities → ${community.name} → ⚙️ Modules, then you can choose it here.`);
+      return;
+    }
+    setError('');
     setSettings(current => ({ ...current, [key]: !enabled(key) }));
   };
   const save = async () => {
@@ -1257,7 +1262,9 @@ const SubCommunityModuleSettingsPanel = ({ community, subCommunity, onClose, onU
             {MODULE_FLAGS.map(({ key, label, icon }) => {
               const isEnabled = enabled(key);
               const locked = parentSettings[key] === false;
-              return <button type="button" key={key} className={`community-module-toggle ${isEnabled ? 'active' : 'inactive'}`} onClick={() => toggle(key)} aria-pressed={isEnabled} disabled={loading || locked} title={locked ? 'Disabled for the whole community' : ''}>
+              // Locked toggles stay clickable (to explain why) — only saving disables them,
+              // so the "loading" cursor no longer shows on them all the time
+              return <button type="button" key={key} className={`community-module-toggle ${isEnabled ? 'active' : 'inactive'}${locked ? ' locked' : ''}`} onClick={() => toggle(key, label)} aria-pressed={isEnabled} aria-disabled={locked} disabled={loading} title={locked ? `Off for the whole ${community.name} community — turn it on there first` : ''}>
                 <span className="community-module-icon">{icon}</span><span className="community-module-label">{label}{locked ? ' · Community off' : ''}</span>
                 <div className={`community-toggle-switch ${isEnabled ? 'on' : 'off'}`}><div className="community-toggle-knob" /></div>
               </button>;
@@ -3294,6 +3301,59 @@ const SubCommunityLocationView = ({
     avatar: ''
   });
   const [leaderAvatarFile, setLeaderAvatarFile] = useState(null);
+  // Appoint an EXISTING member instead of creating a new account:
+  // 'new' = type the person's details, 'existing' = search this community's members.
+  const [leaderSource, setLeaderSource] = useState('new');
+  const [memberQuery, setMemberQuery] = useState('');
+  const [memberResults, setMemberResults] = useState([]);
+  const [memberSearching, setMemberSearching] = useState(false);
+  const memberSearchSeq = useRef(0);
+  // Editing a leader who already holds the post (not a member being promoted now)
+  const isEditingLeader = Boolean(assignLeaderForm.userId && !assignLeaderForm.promoteMember);
+
+  const runMemberSearch = async (query) => {
+    const seq = ++memberSearchSeq.current;
+    setMemberSearching(true);
+    try {
+      const res = await searchMantriMandalCandidates(communityId, query);
+      if (seq === memberSearchSeq.current) setMemberResults(res.data || []);
+    } catch (err) {
+      console.error('Member search failed:', err);
+      if (seq === memberSearchSeq.current) setMemberResults([]);
+    } finally {
+      if (seq === memberSearchSeq.current) setMemberSearching(false);
+    }
+  };
+
+  const switchLeaderSource = (source) => {
+    setLeaderSource(source);
+    setLeaderAvatarFile(null);
+    // Start from a clean identity either way, keeping role / group / permissions
+    setAssignLeaderForm(prev => ({
+      ...prev, userId: null, promoteMember: false, name: '', phone: '', email: '', loginId: '', password: '', avatar: ''
+    }));
+    if (source === 'existing') {
+      setMemberQuery('');
+      runMemberSearch('');
+    }
+  };
+
+  const pickMemberAsLeader = (member) => {
+    setLeaderAvatarFile(null);
+    setAssignLeaderForm(prev => ({
+      ...prev,
+      userId: member._id,
+      promoteMember: true,
+      name: member.name || '',
+      phone: member.phone || '',
+      email: member.email || '',
+      loginId: member.loginId || member.phone || '',
+      password: '',
+      avatar: member.avatar || '',
+      city: member.city || prev.city,
+      state: member.state || prev.state
+    }));
+  };
 
   const handleLeaderAvatarSelect = async (e) => {
     const file = await cropImageFile(e.target.files?.[0], { title: 'Adjust profile photo' });
@@ -3414,9 +3474,13 @@ const SubCommunityLocationView = ({
       accountType,
       assignedSubCommunityIds: [sub._id || sub.name],
       headPermissions: { ...DEFAULT_HEAD_PERMISSIONS },
-      avatar: ''
+      avatar: '',
+      promoteMember: false
     });
     setLeaderAvatarFile(null);
+    setLeaderSource('new');
+    setMemberQuery('');
+    setMemberResults([]);
     setAssignLeaderModal({ sub, grp, accountType });
   };
 
@@ -3438,15 +3502,22 @@ const SubCommunityLocationView = ({
       accountType,
       assignedSubCommunityIds: [sub._id || sub.name],
       headPermissions: { ...DEFAULT_HEAD_PERMISSIONS, ...(leader.headPermissions || {}) },
-      avatar: leader.avatar || ''
+      avatar: leader.avatar || '',
+      promoteMember: false
     });
     setLeaderAvatarFile(null);
+    setLeaderSource('new');
     setAssignLeaderModal({ sub, grp: { name: leader.group || 'Group 1' }, accountType, isEdit: true });
   };
 
   // ── Submit Leader & Assign Powers ──
   const handleAssignLeaderSubmit = async (e) => {
     if (e) e.preventDefault();
+    if (leaderSource === 'existing' && !assignLeaderForm.userId) {
+      alert('Please choose a member to appoint');
+      setLeaderStep(1);
+      return;
+    }
     if (!assignLeaderForm.name.trim()) {
       alert('Please provide Full Name');
       setLeaderStep(1);
@@ -3467,7 +3538,8 @@ const SubCommunityLocationView = ({
     setSubmittingLeader(true);
     try {
       const subName = assignLeaderModal.sub.name;
-      const { avatar, assignedSubCommunityIds, headPermissions, ...restLeaderForm } = assignLeaderForm;
+      // eslint-disable-next-line no-unused-vars
+      const { avatar, assignedSubCommunityIds, headPermissions, promoteMember, ...restLeaderForm } = assignLeaderForm;
       const resolvedLoginId = assignLeaderForm.loginId.trim() || assignLeaderForm.phone.trim();
       let payload;
 
@@ -3485,12 +3557,12 @@ const SubCommunityLocationView = ({
       }
 
       const res = await assignLocalHeadToLocationGroup(communityId, subName, payload);
-      alert(res.message || (assignLeaderForm.userId ? 'Leader updated successfully!' : 'Leader appointed and powers granted successfully!'));
+      alert(res.message || (isEditingLeader ? 'Leader updated successfully!' : 'Leader appointed and powers granted successfully!'));
 
-      // Optimistic local count bump — only for a brand-new appointment. Editing an
-      // existing leader doesn't change any counts. Either way, fetchDetails() below
-      // replaces this with the real, authoritative counts moments later.
-      if (!assignLeaderForm.userId) {
+      // Optimistic local count bump — only for a new appointment (new account or a
+      // promoted member). Editing an existing leader doesn't change any counts. Either
+      // way, fetchDetails() below replaces this with the real counts moments later.
+      if (!isEditingLeader) {
         const grpKey = `${subName}_${assignLeaderModal.grp.id || assignLeaderModal.grp.name}`;
         setCustomGroupsData(prev => {
           const curr = prev[grpKey] || { heads: assignLeaderModal.grp.heads || 0, subHeads: assignLeaderModal.grp.subHeads || 0, leaderList: [] };
@@ -4009,7 +4081,7 @@ const SubCommunityLocationView = ({
               <div>
                 <h3 style={{ fontSize: '1.25rem', fontWeight: 900, color: '#0f172a', display: 'flex', alignItems: 'center', gap: '8px', margin: 0 }}>
                   <Shield style={{ width: '22px', height: '22px', color: '#4f46e5' }} />
-                  {assignLeaderForm.userId ? 'Edit ' : 'Appoint '}
+                  {isEditingLeader ? 'Edit ' : 'Appoint '}
                   {assignLeaderModal.accountType === 'community_head' ? 'Community Head' : 'Sub-Community Head'}
                 </h3>
                 <p style={{ fontSize: '0.8rem', color: '#64748b', margin: '3px 0 0 0' }}>
@@ -4148,7 +4220,101 @@ const SubCommunityLocationView = ({
                     </button>
                   </div>
 
-                  {/* Head Information Card */}
+                  {/* Who: a new person, or an existing member of this community */}
+                  {!isEditingLeader && (
+                    <div style={{ background: '#ffffff', borderRadius: '18px', padding: '16px 20px', border: '1px solid #e2e8f0', boxShadow: '0 2px 8px rgba(0,0,0,0.03)' }}>
+                      <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                        {[
+                          { key: 'new', label: '➕ Add New Person' },
+                          { key: 'existing', label: '🔍 Select Existing Member' }
+                        ].map(opt => (
+                          <button
+                            key={opt.key}
+                            type="button"
+                            onClick={() => leaderSource !== opt.key && switchLeaderSource(opt.key)}
+                            style={{
+                              flex: 1, minWidth: '180px', padding: '10px 14px', borderRadius: '12px', fontSize: '0.84rem', fontWeight: 800, cursor: 'pointer',
+                              border: leaderSource === opt.key ? '2px solid #4f46e5' : '1.5px solid #e2e8f0',
+                              background: leaderSource === opt.key ? '#eef2ff' : '#ffffff',
+                              color: leaderSource === opt.key ? '#4338ca' : '#475569'
+                            }}
+                          >
+                            {opt.label}
+                          </button>
+                        ))}
+                      </div>
+
+                      {leaderSource === 'existing' && (
+                        <div style={{ marginTop: '14px' }}>
+                          {assignLeaderForm.userId ? (
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '12px', padding: '12px', borderRadius: '14px', background: '#f0fdf4', border: '1.5px solid #86efac' }}>
+                              <div style={{ width: '44px', height: '44px', borderRadius: '12px', overflow: 'hidden', background: '#e2e8f0', flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#64748b' }}>
+                                {assignLeaderForm.avatar ? <img src={assignLeaderForm.avatar} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : <User size={20} />}
+                              </div>
+                              <div style={{ flex: 1, minWidth: 0 }}>
+                                <div style={{ fontWeight: 800, color: '#14532d', fontSize: '0.9rem' }}>✓ {assignLeaderForm.name}</div>
+                                <div style={{ fontSize: '0.76rem', color: '#166534' }}>
+                                  {assignLeaderForm.phone}{assignLeaderForm.city ? ` • ${assignLeaderForm.city}` : ''}
+                                </div>
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => switchLeaderSource('existing')}
+                                style={{ background: '#ffffff', border: '1px solid #bbf7d0', borderRadius: '10px', padding: '6px 12px', fontSize: '0.76rem', fontWeight: 800, color: '#166534', cursor: 'pointer' }}
+                              >
+                                Change
+                              </button>
+                            </div>
+                          ) : (
+                            <>
+                              <input
+                                type="text"
+                                autoFocus
+                                placeholder="Search member by name, phone or email..."
+                                value={memberQuery}
+                                onChange={e => { setMemberQuery(e.target.value); runMemberSearch(e.target.value); }}
+                                className="community-input"
+                                style={{ width: '100%', padding: '10px 14px', borderRadius: '12px', border: '1.5px solid #e2e8f0', fontSize: '0.88rem', boxSizing: 'border-box' }}
+                              />
+                              <div style={{ marginTop: '10px', maxHeight: '260px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                                {memberSearching && memberResults.length === 0 ? (
+                                  <p style={{ fontSize: '0.82rem', color: '#94a3b8', textAlign: 'center', padding: '14px 0', margin: 0 }}>Searching...</p>
+                                ) : memberResults.length === 0 ? (
+                                  <p style={{ fontSize: '0.82rem', color: '#94a3b8', textAlign: 'center', padding: '14px 0', margin: 0 }}>
+                                    {memberQuery ? `No member of ${comm.name} matches "${memberQuery}".` : `No members found in ${comm.name}.`}
+                                  </p>
+                                ) : memberResults.map(m => (
+                                  <button
+                                    key={m._id}
+                                    type="button"
+                                    onClick={() => pickMemberAsLeader(m)}
+                                    style={{ display: 'flex', alignItems: 'center', gap: '10px', width: '100%', textAlign: 'left', padding: '8px 10px', borderRadius: '12px', border: '1px solid #e2e8f0', background: '#ffffff', cursor: 'pointer' }}
+                                  >
+                                    <div style={{ width: '36px', height: '36px', borderRadius: '10px', overflow: 'hidden', background: '#f1f5f9', flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#94a3b8' }}>
+                                      {m.avatar ? <img src={m.avatar} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : <User size={16} />}
+                                    </div>
+                                    <div style={{ flex: 1, minWidth: 0 }}>
+                                      <div style={{ fontWeight: 800, color: '#1e293b', fontSize: '0.85rem' }}>{m.name}</div>
+                                      <div style={{ fontSize: '0.74rem', color: '#64748b', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                        {[m.phone, m.subCommunity, m.city].filter(Boolean).join(' • ')}
+                                      </div>
+                                    </div>
+                                    <span style={{ fontSize: '0.74rem', fontWeight: 800, color: '#4f46e5' }}>Select</span>
+                                  </button>
+                                ))}
+                              </div>
+                              <p style={{ fontSize: '0.72rem', color: '#94a3b8', margin: '8px 0 0 0' }}>
+                                Shows members of {comm.name} (not existing heads). The member becomes {assignLeaderForm.accountType === 'community_head' ? 'Community Head' : 'Sub-Community Head'} of {assignLeaderModal.sub.name} • {assignLeaderModal.grp.name}.
+                              </p>
+                            </>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Head Information Card (pre-filled and editable once a member is picked) */}
+                  {(leaderSource === 'new' || isEditingLeader || assignLeaderForm.userId) && (<>
                   <div style={{ background: '#ffffff', borderRadius: '18px', padding: '20px', border: '1px solid #e2e8f0', boxShadow: '0 2px 8px rgba(0,0,0,0.03)' }}>
                     <h4 style={{ fontSize: '0.88rem', fontWeight: 800, color: '#1e293b', borderBottom: '1px solid #f1f5f9', paddingBottom: '10px', marginBottom: '16px', display: 'flex', alignItems: 'center', gap: '6px' }}>
                       <User size={16} style={{ color: '#4f46e5' }} /> Head Information
@@ -4302,10 +4468,15 @@ const SubCommunityLocationView = ({
                             {showLeaderPassword ? <EyeOff size={16} /> : <Eye size={16} />}
                           </button>
                         </div>
-                        <p style={{ fontSize: '0.72rem', color: '#94a3b8', marginTop: '4px', margin: 0 }}>Password for Head Panel authentication.</p>
+                        <p style={{ fontSize: '0.72rem', color: '#94a3b8', marginTop: '4px', margin: 0 }}>
+                          {assignLeaderForm.promoteMember
+                            ? 'Leave blank and they log in to the Head Panel with their current app password, or set a new one here.'
+                            : 'Password for Head Panel authentication.'}
+                        </p>
                       </div>
                     </div>
                   </div>
+                  </>)}
                 </div>
               )}
 
@@ -4706,6 +4877,10 @@ const SubCommunityLocationView = ({
                   type="button"
                   onClick={() => {
                     if (leaderStep === 1) {
+                      if (leaderSource === 'existing' && !assignLeaderForm.userId) {
+                        alert('Please choose a member to appoint');
+                        return;
+                      }
                       if (!assignLeaderForm.name.trim()) {
                         alert('Please enter Full Name');
                         return;
@@ -4762,8 +4937,8 @@ const SubCommunityLocationView = ({
                   }}
                 >
                   {submittingLeader
-                    ? (assignLeaderForm.userId ? 'Saving Changes...' : 'Appointing Leader...')
-                    : (assignLeaderForm.userId ? '✓ Save Changes' : '✓ Appoint & Grant Powers')}
+                    ? (isEditingLeader ? 'Saving Changes...' : 'Appointing Leader...')
+                    : (isEditingLeader ? '✓ Save Changes' : '✓ Appoint & Grant Powers')}
                 </button>
               )}
             </div>
@@ -6154,6 +6329,7 @@ const COMMUNITIES_PAGE_STYLES = `
     width: 100%; text-align: left; font: inherit; color: inherit; background: #fff;
   }
   .community-module-toggle:disabled { cursor: wait; }
+  .community-module-toggle.locked { cursor: not-allowed; opacity: 0.55; }
   .community-module-toggle.active { border-color: #667eea; background: #eef2ff; }
   .community-module-toggle.inactive { opacity: 0.6; }
   .community-module-icon { font-size: 1.1rem; }

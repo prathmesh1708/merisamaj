@@ -7,12 +7,15 @@ import { useCities } from '../../hooks/useCities';
 import { CityFilters } from '../../components/cities/CityFilters';
 import { CityTable } from '../../components/cities/CityTable';
 import { CityProfileDrawer } from '../../components/cities/CityProfileDrawer';
-import { AddEditCityModal, ConfirmationModal } from '../../components/cities/CityModals';
+import { AddEditCityModal, ConfirmationModal, ImportCitiesModal } from '../../components/cities/CityModals';
+import { cityService } from '../../services/cityService';
+import { citiesToCsv, parseCitiesCsv, downloadTextFile, SAMPLE_CITY_CSV } from '../../utils/cityCsv';
 
 export const CityManagement = () => {
-  const { 
-    cities, loading, addCity, updateCity, toggleCityStatus
+  const {
+    cities, loading, addCity, updateCity, toggleCityStatus, refreshCities
   } = useCities();
+  const [isImportOpen, setIsImportOpen] = useState(false);
 
   const [searchQuery, setSearchQuery] = useState('');
   const [filterStatus, setFilterStatus] = useState('All');
@@ -32,10 +35,12 @@ export const CityManagement = () => {
 
   const filteredCities = useMemo(() => {
     return cities.filter(city => {
-      const matchesSearch = 
-        city.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        city.code.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        city.state.toLowerCase().includes(searchQuery.toLowerCase());
+      // Cities auto-created from posts/profiles have no code (and maybe no state)
+      const q = searchQuery.toLowerCase();
+      const matchesSearch =
+        (city.name || '').toLowerCase().includes(q) ||
+        (city.code || '').toLowerCase().includes(q) ||
+        (city.state || '').toLowerCase().includes(q);
       
       const matchesStatus = filterStatus === 'All' || city.status === filterStatus;
       
@@ -84,6 +89,24 @@ export const CityManagement = () => {
       }
     }
     setIsAddEditModalOpen(false);
+  };
+
+  // Export the cities shown in the table (all of them when no search / filter is set)
+  const handleExport = () => {
+    if (!filteredCities.length) {
+      showToast('No cities to export', 'error');
+      return;
+    }
+    const date = new Date().toISOString().slice(0, 10);
+    downloadTextFile(citiesToCsv(filteredCities), `cities-${date}.csv`);
+    showToast(`Exported ${filteredCities.length} cities`);
+  };
+
+  const handleImport = async (rows) => {
+    const result = await cityService.importCities(rows);
+    await refreshCities();
+    showToast(result.message || 'Import finished');
+    return result;
   };
 
   const handlePromptToggleStatus = (city) => {
@@ -141,10 +164,21 @@ export const CityManagement = () => {
         </div>
 
         <div className="flex flex-wrap gap-3">
-          <button className="px-4 py-2.5 rounded-xl bg-gray-100 hover:bg-gray-200 text-black border border-gray-300 text-xs font-bold transition-all flex items-center gap-2 shadow-sm">
+          <button
+            type="button"
+            onClick={() => setIsImportOpen(true)}
+            title="Add or update cities from a CSV file"
+            className="px-4 py-2.5 rounded-xl bg-gray-100 hover:bg-gray-200 text-black border border-gray-300 text-xs font-bold transition-all flex items-center gap-2 shadow-sm"
+          >
             <Upload size={14} className="text-black" /> <span className="text-black">Import</span>
           </button>
-          <button className="px-4 py-2.5 rounded-xl bg-gray-100 hover:bg-gray-200 text-black border border-gray-300 text-xs font-bold transition-all flex items-center gap-2 shadow-sm">
+          <button
+            type="button"
+            onClick={handleExport}
+            disabled={loading}
+            title="Download the cities in the table as a CSV file (opens in Excel)"
+            className="px-4 py-2.5 rounded-xl bg-gray-100 hover:bg-gray-200 text-black border border-gray-300 text-xs font-bold transition-all flex items-center gap-2 shadow-sm disabled:opacity-50"
+          >
             <Download size={14} className="text-black" /> <span className="text-black">Export</span>
           </button>
           <button 
@@ -250,6 +284,15 @@ export const CityManagement = () => {
         onClose={() => setIsAddEditModalOpen(false)} 
         city={selectedCity} 
         onSave={handleSaveCity} 
+      />
+
+      {/* Import Modal */}
+      <ImportCitiesModal
+        isOpen={isImportOpen}
+        onClose={() => setIsImportOpen(false)}
+        onImport={handleImport}
+        parseFile={parseCitiesCsv}
+        onDownloadSample={() => downloadTextFile(SAMPLE_CITY_CSV, 'cities-sample.csv')}
       />
 
       {/* Confirmation Modal */}

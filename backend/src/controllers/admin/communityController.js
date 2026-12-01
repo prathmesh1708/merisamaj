@@ -1959,7 +1959,7 @@ exports.searchMantriMandalCandidates = async (req, res) => {
       query.$or = [{ name: regex }, { phone: regex }, { email: regex }];
     }
     const users = await User.find(query)
-      .select('name phone email avatar city')
+      .select('name phone email avatar city state subCommunity loginId')
       .sort({ name: 1 })
       .limit(30)
       .lean();

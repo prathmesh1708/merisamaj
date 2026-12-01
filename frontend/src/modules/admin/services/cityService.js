@@ -22,6 +22,7 @@ export const cityService = {
     try {
       const payload = {
         name: cityData.name,
+        code: (cityData.code || '').trim(),
         state: cityData.state,
         country: cityData.country,
         isActive: cityData.status === 'Active'
@@ -44,6 +45,7 @@ export const cityService = {
     try {
       let payload = {};
       if (cityData.name !== undefined) payload.name = cityData.name;
+      if (cityData.code !== undefined) payload.code = String(cityData.code || '').trim();
       if (cityData.state !== undefined) payload.state = cityData.state;
       if (cityData.country !== undefined) payload.country = cityData.country;
       if (cityData.status !== undefined) payload.isActive = cityData.status === 'Active';
@@ -57,6 +59,16 @@ export const cityService = {
       };
     } catch (error) {
       throw new Error(error.response?.data?.message || 'Failed to update city');
+    }
+  },
+
+  // rows: [{ line, name, code, state, country, status }] → { created, updated, unchanged, skipped[] }
+  importCities: async (rows) => {
+    try {
+      const response = await axiosPrivate.post(`${API_BASE}/import`, { rows });
+      return { ...response.data.data, message: response.data.message };
+    } catch (error) {
+      throw new Error(error.response?.data?.message || 'Failed to import cities');
     }
   },
 

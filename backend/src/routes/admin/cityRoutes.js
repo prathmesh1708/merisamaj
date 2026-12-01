@@ -6,7 +6,8 @@ const {
   updateCity,
   toggleCityStatus,
   getCityStatistics,
-  getCityDetails
+  getCityDetails,
+  importCities
 } = require('../../controllers/admin/cityController');
 
 const router = express.Router();
@@ -18,6 +19,9 @@ router.use(authorize('admin')); // Only Admin can manage cities
 router.route('/')
   .get(getCities)
   .post(createCity);
+
+// Bulk import from the admin's CSV (before '/:id' so "import" isn't read as an id)
+router.post('/import', importCities);
 
 router.route('/:id')
   .put(updateCity);

@@ -126,6 +126,104 @@ exports.updateCity = async (req, res) => {
   }
 };
 
+// @desc    Import cities in bulk (rows from the admin's CSV file)
+//          A row whose name + state already exists updates that city's code /
+//          country / status (only the cells that are filled); other rows add new cities.
+// @route   POST /api/v1/admin/cities/import   body: { rows: [{ name, code, state, country, status }] }
+// @access  Private/Admin
+const MAX_IMPORT_ROWS = 2000;
+const escapeRegex = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const exactCI = (s) => new RegExp(`^\\s*${escapeRegex(String(s).trim())}\\s*$`, 'i');
+const parseStatus = (value) => {
+  const v = String(value ?? '').trim().toLowerCase();
+  if (!v) return undefined;
+  if (['active', 'enabled', 'enable', 'yes', 'true', '1', 'on'].includes(v)) return true;
+  if (['disabled', 'disable', 'inactive', 'no', 'false', '0', 'off'].includes(v)) return false;
+  return undefined;
+};
+
+exports.importCities = async (req, res) => {
+  try {
+    const rows = Array.isArray(req.body?.rows) ? req.body.rows : null;
+    if (!rows || rows.length === 0) {
+      return res.status(400).json({ status: 'fail', message: 'The file has no city rows.' });
+    }
+    if (rows.length > MAX_IMPORT_ROWS) {
+      return res.status(400).json({ status: 'fail', message: `Import at most ${MAX_IMPORT_ROWS} cities at a time.` });
+    }
+
+    const result = { created: 0, updated: 0, unchanged: 0, skipped: [] };
+    const seen = new Set(); // same city twice in one file
+
+    for (let i = 0; i < rows.length; i += 1) {
+      const row = rows[i] || {};
+      const line = Number(row.line) || i + 2; // +2: header is line 1
+      const name = String(row.name ?? '').trim();
+      const state = String(row.state ?? '').trim();
+      const code = String(row.code ?? '').trim().toUpperCase();
+      const country = String(row.country ?? '').trim();
+      const isActive = parseStatus(row.status);
+
+      if (!name) { result.skipped.push({ line, reason: 'City name is empty' }); continue; }
+      if (name.length > 100 || state.length > 100 || code.length > 20 || country.length > 60) {
+        result.skipped.push({ line, name, reason: 'A value is too long' });
+        continue;
+      }
+      const key = `${name.toLowerCase()}|${state.toLowerCase()}`;
+      if (seen.has(key)) { result.skipped.push({ line, name, reason: 'Repeated in this file' }); continue; }
+      seen.add(key);
+
+      // Match by name + state; a row without a state matches by name alone (only if unique)
+      let existing = null;
+      if (state) {
+        existing = await City.findOne({ name: exactCI(name), state: exactCI(state) });
+      } else {
+        const byName = await City.find({ name: exactCI(name) }).limit(2);
+        if (byName.length > 1) {
+          result.skipped.push({ line, name, reason: 'Several cities have this name — add the State column' });
+          continue;
+        }
+        existing = byName[0] || null;
+      }
+
+      try {
+        if (existing) {
+          let changed = false;
+          if (code && existing.code !== code) { existing.code = code; changed = true; }
+          if (country && existing.country !== country) { existing.country = country; changed = true; }
+          if (isActive !== undefined && existing.isActive !== isActive) { existing.isActive = isActive; changed = true; }
+          if (changed) { await existing.save(); result.updated += 1; } else { result.unchanged += 1; }
+        } else {
+          await City.create({
+            name,
+            code: code || undefined,
+            state: state || 'Madhya Pradesh',
+            country: country || 'India',
+            isActive: isActive !== undefined ? isActive : true,
+            createdBy: req.user.id
+          });
+          result.created += 1;
+        }
+      } catch (err) {
+        result.skipped.push({
+          line,
+          name,
+          reason: err?.code === 11000 ? 'A city with this name and state already exists' : 'Could not be saved'
+        });
+      }
+    }
+
+    res.status(200).json({
+      status: 'success',
+      message: `Import done: ${result.created} added, ${result.updated} updated, ${result.unchanged} unchanged, ${result.skipped.length} skipped.`,
+      data: result
+    });
+  } catch (error) {
+    console.error('Import Cities Error:', error);
+    res.status(500).json({ status: 'error', message: 'Failed to import cities' });
+  }
+};
+
 // @desc    Toggle city status (enable/disable)
 // @route   PATCH /api/v1/admin/cities/:id/status
 // @access  Private/Admin

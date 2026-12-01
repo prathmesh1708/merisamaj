@@ -127,8 +127,64 @@ export const DISTRICTS_BY_STATE = {
   'Himachal Pradesh': [
     'Bilaspur', 'Chamba', 'Hamirpur', 'Kangra', 'Kinnaur', 'Kullu', 'Lahaul and Spiti', 'Mandi', 'Shimla',
     'Sirmaur', 'Solan', 'Una'
-  ]
+  ],
+  Goa: ['North Goa', 'South Goa'],
+  Odisha: [
+    'Angul', 'Balangir', 'Balasore', 'Bargarh', 'Bhadrak', 'Boudh', 'Cuttack', 'Deogarh', 'Dhenkanal',
+    'Gajapati', 'Ganjam', 'Jagatsinghpur', 'Jajpur', 'Jharsuguda', 'Kalahandi', 'Kandhamal', 'Kendrapara',
+    'Kendujhar (Keonjhar)', 'Khordha', 'Koraput', 'Malkangiri', 'Mayurbhanj', 'Nabarangpur', 'Nayagarh',
+    'Nuapada', 'Puri', 'Rayagada', 'Sambalpur', 'Subarnapur (Sonepur)', 'Sundargarh'
+  ],
+  Assam: [
+    'Bajali', 'Baksa', 'Barpeta', 'Biswanath', 'Bongaigaon', 'Cachar', 'Charaideo', 'Chirang', 'Darrang',
+    'Dhemaji', 'Dhubri', 'Dibrugarh', 'Dima Hasao', 'Goalpara', 'Golaghat', 'Hailakandi', 'Hojai', 'Jorhat',
+    'Kamrup', 'Kamrup Metropolitan', 'Karbi Anglong', 'Kokrajhar', 'Lakhimpur', 'Majuli', 'Morigaon',
+    'Nagaon', 'Nalbari', 'Sivasagar', 'Sonitpur', 'South Salmara-Mankachar', 'Sribhumi (Karimganj)',
+    'Tamulpur', 'Tinsukia', 'Udalguri', 'West Karbi Anglong'
+  ],
+  'Arunachal Pradesh': [
+    'Anjaw', 'Bichom', 'Capital Complex Itanagar', 'Changlang', 'Dibang Valley', 'East Kameng', 'East Siang',
+    'Kamle', 'Keyi Panyor', 'Kra Daadi', 'Kurung Kumey', 'Leparada', 'Lohit', 'Longding',
+    'Lower Dibang Valley', 'Lower Siang', 'Lower Subansiri', 'Namsai', 'Pakke-Kessang', 'Papum Pare',
+    'Shi Yomi', 'Siang', 'Tawang', 'Tirap', 'Upper Siang', 'Upper Subansiri', 'West Kameng', 'West Siang'
+  ],
+  Manipur: [
+    'Bishnupur', 'Chandel', 'Churachandpur', 'Imphal East', 'Imphal West', 'Jiribam', 'Kakching', 'Kamjong',
+    'Kangpokpi', 'Noney', 'Pherzawl', 'Senapati', 'Tamenglong', 'Tengnoupal', 'Thoubal', 'Ukhrul'
+  ],
+  Meghalaya: [
+    'East Garo Hills', 'East Jaintia Hills', 'East Khasi Hills', 'Eastern West Khasi Hills', 'North Garo Hills',
+    'Ri Bhoi', 'South Garo Hills', 'South West Garo Hills', 'South West Khasi Hills', 'West Garo Hills',
+    'West Jaintia Hills', 'West Khasi Hills'
+  ],
+  Mizoram: [
+    'Aizawl', 'Champhai', 'Hnahthial', 'Khawzawl', 'Kolasib', 'Lawngtlai', 'Lunglei', 'Mamit',
+    'Saiha (Siaha)', 'Saitual', 'Serchhip'
+  ],
+  Nagaland: [
+    'Chumoukedima', 'Dimapur', 'Kiphire', 'Kohima', 'Longleng', 'Meluri', 'Mokokchung', 'Mon', 'Niuland',
+    'Noklak', 'Peren', 'Phek', 'Shamator', 'Tseminyu', 'Tuensang', 'Wokha', 'Zunheboto'
+  ],
+  Sikkim: ['Gangtok', 'Gyalshing', 'Mangan', 'Namchi', 'Pakyong', 'Soreng'],
+  Tripura: [
+    'Dhalai', 'Gomati', 'Khowai', 'North Tripura', 'Sepahijala', 'South Tripura', 'Unakoti', 'West Tripura'
+  ],
+  // Union Territories
+  'Jammu and Kashmir': [
+    'Anantnag', 'Bandipora', 'Baramulla', 'Budgam', 'Doda', 'Ganderbal', 'Jammu', 'Kathua', 'Kishtwar',
+    'Kulgam', 'Kupwara', 'Poonch', 'Pulwama', 'Rajouri', 'Ramban', 'Reasi', 'Samba', 'Shopian', 'Srinagar',
+    'Udhampur'
+  ],
+  Ladakh: ['Kargil', 'Leh'],
+  Chandigarh: ['Chandigarh'],
+  Puducherry: ['Karaikal', 'Mahe', 'Puducherry', 'Yanam'],
+  'Andaman and Nicobar Islands': ['Nicobar', 'North and Middle Andaman', 'South Andaman'],
+  'Dadra and Nagar Haveli and Daman and Diu': ['Dadra and Nagar Haveli', 'Daman', 'Diu'],
+  Lakshadweep: ['Lakshadweep']
 };
+
+/** All 28 states and 8 union territories, A → Z */
+export const INDIAN_STATES = Object.keys(DISTRICTS_BY_STATE).sort((a, b) => a.localeCompare(b));
 
 /** Districts for a state, ending with 'Other'. Unknown / 'Other' state → just 'Other'. */
 export const getDistrictsForState = (state) => [...(DISTRICTS_BY_STATE[state] || []), 'Other'];

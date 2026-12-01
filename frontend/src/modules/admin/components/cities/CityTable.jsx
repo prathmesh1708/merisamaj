@@ -55,7 +55,19 @@ export const CityTable = ({
                   </div>
                   <div>
                     <h4 className="text-sm font-bold text-gray-900 group-hover:text-brand-primary transition-colors">{city.name}</h4>
-                    <p className="text-[10px] text-gray-500 mt-0.5 tracking-wide uppercase font-semibold">Code: {city.code}</p>
+                    <p className="text-[10px] text-gray-500 mt-0.5 tracking-wide uppercase font-semibold flex items-center gap-1">
+                      Code:{' '}
+                      {city.code ? city.code : (
+                        <button
+                          type="button"
+                          onClick={() => onEditCity(city)}
+                          className="normal-case font-bold text-amber-600 hover:text-amber-700 underline underline-offset-2 cursor-pointer"
+                          title="Add the city code / pin code"
+                        >
+                          + Add code
+                        </button>
+                      )}
+                    </p>
                   </div>
                 </div>
               </td>

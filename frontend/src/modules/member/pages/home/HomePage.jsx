@@ -483,6 +483,7 @@ const HomePage = () => {
     if (path.startsWith('/member/fund')) return moduleSettings.fundEnabled !== false;
     if (path.startsWith('/member/voting')) return moduleSettings.votingEnabled !== false;
     if (path.startsWith('/member/census')) return moduleSettings.censusEnabled !== false;
+    if (path.startsWith('/member/professional')) return moduleSettings.directoryEnabled !== false; // Professional Network = Directory module
     if (path.startsWith('/member/leadership')) return moduleSettings.leadershipEnabled !== false;
     if (path.startsWith('/member/family') || path.startsWith('/member/profile/family')) return moduleSettings.familyEnabled !== false;
     if (path.startsWith('/member/referral')) return moduleSettings.referralEnabled !== false && referralProgramActive !== false;
@@ -1018,7 +1019,8 @@ const HomePage = () => {
       )}
 
       {/* ─── CENSUS DASHBOARD BANNER ─── */}
-      {liveCensusBanner?.enabled !== false && (
+      {/* Census banner: needs the Census module (Admin → Communities → Modules) AND its own User App Edits switch */}
+      {moduleSettings.censusEnabled !== false && liveCensusBanner?.enabled !== false && (
         <div className="px-3 mt-5 relative z-10">
           <div
             onClick={() => navigate('/member/census')}
@@ -1196,11 +1198,14 @@ const HomePage = () => {
 
       {/* ─── BENTO GRID (QUICK ACTIONS) ─── */}
       <div className="px-3 mt-6 relative z-10">
+        {/* No heading when every feature is switched off for this community (no "0 FEATURES") */}
+        {mergedFeatures.length > 0 && (
         <div className="flex items-center justify-between mb-4 px-0.5">
           <h3 className="text-[13px] font-black text-text-secondary tracking-widest uppercase">Exclusive Features</h3>
           <div className="h-[1.5px] flex-1 mx-3 rounded-full" style={{ background: 'linear-gradient(90deg, rgba(124,58,237,0.15), transparent)' }} />
-          <span className="text-[10px] font-bold tracking-wider" style={{ color: 'rgba(124,58,237,0.5)' }}>{mergedFeatures.length} FEATURES</span>
+          <span className="text-[10px] font-bold tracking-wider" style={{ color: 'rgba(124,58,237,0.5)' }}>{mergedFeatures.length} {mergedFeatures.length === 1 ? 'FEATURE' : 'FEATURES'}</span>
         </div>
+        )}
         <div className="grid grid-cols-2 gap-3.5">
           {mergedFeatures.map((action, idx) => {
             const moduleKey = getFeatureModuleKey(action);

@@ -1,6 +1,98 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { X, Check, AlertTriangle, Building2, MapPin } from 'lucide-react';
+import { X, Check, AlertTriangle, Building2, MapPin, ChevronDown, Search } from 'lucide-react';
+import { DISTRICTS_BY_STATE, INDIAN_STATES } from '../../../member/data/indianDistricts';
+
+// "Narmadapuram (Hoshangabad)" → "Narmadapuram": the bracket is only an old name
+// kept for searching; members' city text is matched against the plain name.
+const plainName = (name) => String(name || '').replace(/\s*\(.*\)\s*$/, '').trim();
+
+/**
+ * Dropdown with a search box. `allowCustom` adds a "Use “typed text”" choice so
+ * places that aren't in the list (towns, villages) can still be entered.
+ */
+const SearchableSelect = ({ value, onChange, options, placeholder, icon: Icon, disabled, disabledText, allowCustom, emptyText }) => {
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState('');
+  const boxRef = useRef(null);
+
+  useEffect(() => {
+    if (!open) return undefined;
+    const close = (e) => { if (boxRef.current && !boxRef.current.contains(e.target)) setOpen(false); };
+    document.addEventListener('mousedown', close);
+    return () => document.removeEventListener('mousedown', close);
+  }, [open]);
+
+  const q = query.trim().toLowerCase();
+  const filtered = q ? options.filter(o => o.toLowerCase().includes(q)) : options;
+  const exactMatch = options.some(o => plainName(o).toLowerCase() === q || o.toLowerCase() === q);
+  const showCustom = allowCustom && q && !exactMatch;
+
+  const choose = (v) => { onChange(v); setOpen(false); setQuery(''); };
+
+  return (
+    <div ref={boxRef} className="relative">
+      <button
+        type="button"
+        disabled={disabled}
+        onClick={() => setOpen(o => !o)}
+        className={`w-full flex items-center gap-2 px-3 py-2.5 bg-white border rounded-xl text-sm text-left transition-all ${open ? 'border-brand-primary ring-2 ring-brand-primary/20' : 'border-slate-300'} ${disabled ? 'bg-slate-50 cursor-not-allowed' : 'cursor-pointer'}`}
+      >
+        {Icon && <Icon size={16} className="text-slate-400 shrink-0" />}
+        <span className={`flex-1 truncate ${value ? 'text-slate-800' : 'text-slate-400'}`}>
+          {disabled ? disabledText : (value || placeholder)}
+        </span>
+        <ChevronDown size={16} className={`text-slate-400 shrink-0 transition-transform ${open ? 'rotate-180' : ''}`} />
+      </button>
+
+      {open && (
+        <div className="absolute z-30 mt-1 w-full min-w-[220px] bg-white border border-slate-200 rounded-xl shadow-xl overflow-hidden">
+          <div className="p-2 border-b border-slate-100 flex items-center gap-2">
+            <Search size={14} className="text-slate-400 shrink-0" />
+            <input
+              autoFocus
+              value={query}
+              onChange={e => setQuery(e.target.value)}
+              onKeyDown={e => {
+                if (e.key === 'Escape') { e.preventDefault(); setOpen(false); }
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  if (filtered.length) choose(filtered[0]);
+                  else if (showCustom) choose(query.trim());
+                }
+              }}
+              placeholder="Search..."
+              className="w-full text-sm text-slate-800 placeholder-slate-400 outline-none bg-transparent"
+            />
+          </div>
+          <ul className="max-h-56 overflow-y-auto py-1">
+            {filtered.map(o => (
+              <li key={o}>
+                <button
+                  type="button"
+                  onClick={() => choose(o)}
+                  className={`w-full text-left px-3 py-2 text-sm hover:bg-purple-50 ${plainName(o) === value || o === value ? 'bg-purple-50 text-brand-primary font-bold' : 'text-slate-700'}`}
+                >
+                  {o}
+                </button>
+              </li>
+            ))}
+            {showCustom && (
+              <li>
+                <button type="button" onClick={() => choose(query.trim())} className="w-full text-left px-3 py-2 text-sm font-bold text-brand-primary hover:bg-purple-50">
+                  + Use “{query.trim()}”
+                </button>
+              </li>
+            )}
+            {!filtered.length && !showCustom && (
+              <li className="px-3 py-3 text-sm text-slate-400 text-center">{emptyText || 'No match found'}</li>
+            )}
+          </ul>
+        </div>
+      )}
+    </div>
+  );
+};
 
 // Reusable Modal Wrapper
 const ModalWrapper = ({ isOpen, onClose, title, children }) => {
@@ -46,8 +138,10 @@ export const AddEditCityModal = ({ isOpen, onClose, city, onSave }) => {
     description: '',
     status: 'Active'
   });
+  const [formError, setFormError] = useState('');
 
   useEffect(() => {
+    setFormError('');
     if (city) {
       setFormData({
         name: city.name || '',
@@ -64,31 +158,60 @@ export const AddEditCityModal = ({ isOpen, onClose, city, onSave }) => {
     }
   }, [city, isOpen]);
 
+
+  // State list: all states/UTs, plus an old free-text value (e.g. "mp") so editing shows it
+  const stateOptions = formData.state && !INDIAN_STATES.includes(formData.state)
+    ? [...INDIAN_STATES, formData.state]
+    : INDIAN_STATES;
+  const districtOptions = DISTRICTS_BY_STATE[formData.state] || [];
+
+  const handleStateChange = (newState) => {
+    // A district picked from the old state's list doesn't belong to the new state
+    const wasDistrict = (DISTRICTS_BY_STATE[formData.state] || []).some(d => plainName(d) === formData.name);
+    setFormData({ ...formData, state: newState, name: wasDistrict ? '' : formData.name });
+    setFormError('');
+  };
+
   const handleSubmit = (e) => {
     e.preventDefault();
-    onSave(formData);
+    if (!formData.state.trim()) { setFormError('Please select a State.'); return; }
+    if (!formData.name.trim()) { setFormError('Please select or type a City / District.'); return; }
+    onSave({ ...formData, name: formData.name.trim(), state: formData.state.trim() });
   };
 
   return (
     <ModalWrapper isOpen={isOpen} onClose={onClose} title={isEditing ? 'Edit City' : 'Register New City'}>
       <form onSubmit={handleSubmit} className="space-y-4">
-        
+
         <div className="grid grid-cols-2 gap-4">
           <div className="space-y-1.5">
-            <label className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">City Name <span className="text-rose-500">*</span></label>
-            <div className="relative">
-              <Building2 size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-              <input 
-                required 
-                value={formData.name}
-                onChange={e => setFormData({...formData, name: e.target.value})}
-                type="text" 
-                placeholder="e.g. Mumbai"
-                style={{ paddingLeft: '2.5rem' }}
-                className="w-full pr-3 py-2.5 bg-white border border-slate-300 rounded-xl text-sm text-slate-800 placeholder-slate-400 focus:outline-none focus:border-brand-primary focus:ring-2 focus:ring-brand-primary/20 transition-all"
-              />
-            </div>
+            <label className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">State <span className="text-rose-500">*</span></label>
+            <SearchableSelect
+              value={formData.state}
+              onChange={handleStateChange}
+              options={stateOptions}
+              placeholder="Select state"
+              icon={MapPin}
+            />
           </div>
+          <div className="space-y-1.5">
+            <label className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">City / District <span className="text-rose-500">*</span></label>
+            <SearchableSelect
+              value={formData.name}
+              onChange={v => { setFormData({ ...formData, name: plainName(v) }); setFormError(''); }}
+              options={districtOptions}
+              placeholder="Select district"
+              icon={Building2}
+              disabled={!formData.state}
+              disabledText="Select a state first"
+              allowCustom
+              emptyText="No district list for this state — type the city name"
+            />
+            <p className="text-[10px] text-slate-400">Not in the list? Type the town name and choose “Use”.</p>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-2 gap-4">
           <div className="space-y-1.5">
             <label className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">City Code / Pin Code <span className="text-rose-500">*</span></label>
             <input
@@ -100,24 +223,6 @@ export const AddEditCityModal = ({ isOpen, onClose, city, onSave }) => {
               placeholder="e.g. MUM or 400001"
               className="w-full px-3 py-2.5 bg-white border border-slate-300 rounded-xl text-sm text-slate-800 placeholder-slate-400 focus:outline-none focus:border-brand-primary focus:ring-2 focus:ring-brand-primary/20 transition-all uppercase"
             />
-          </div>
-        </div>
-
-        <div className="grid grid-cols-2 gap-4">
-          <div className="space-y-1.5">
-            <label className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">State <span className="text-rose-500">*</span></label>
-            <div className="relative">
-              <MapPin size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-              <input 
-                required 
-                value={formData.state}
-                onChange={e => setFormData({...formData, state: e.target.value})}
-                type="text" 
-                placeholder="e.g. Maharashtra"
-                style={{ paddingLeft: '2.5rem' }}
-                className="w-full pr-3 py-2.5 bg-white border border-slate-300 rounded-xl text-sm text-slate-800 placeholder-slate-400 focus:outline-none focus:border-brand-primary focus:ring-2 focus:ring-brand-primary/20 transition-all"
-              />
-            </div>
           </div>
           <div className="space-y-1.5">
             <label className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Country</label>
@@ -159,6 +264,10 @@ export const AddEditCityModal = ({ isOpen, onClose, city, onSave }) => {
           ></textarea>
         </div>
 
+        {formError && (
+          <p className="text-sm font-semibold text-rose-600 bg-rose-50 border border-rose-100 rounded-xl px-3 py-2">{formError}</p>
+        )}
+
         <div className="pt-4 border-t border-slate-100 flex justify-end gap-3 mt-6">
           <button 
             type="button" 
@@ -176,6 +285,108 @@ export const AddEditCityModal = ({ isOpen, onClose, city, onSave }) => {
           </button>
         </div>
       </form>
+    </ModalWrapper>
+  );
+};
+
+/**
+ * Import cities from a CSV file. `onImport(rows)` sends them to the server and
+ * resolves to { created, updated, unchanged, skipped[] }.
+ */
+export const ImportCitiesModal = ({ isOpen, onClose, onImport, parseFile, onDownloadSample }) => {
+  const fileRef = useRef(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [result, setResult] = useState(null);
+  const [fileName, setFileName] = useState('');
+
+  const close = () => {
+    if (busy) return;
+    setError(''); setResult(null); setFileName('');
+    onClose();
+  };
+
+  const handleFile = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = ''; // allow choosing the same file again
+    if (!file) return;
+    setError(''); setResult(null); setFileName(file.name);
+    if (!/\.(csv|txt)$/i.test(file.name)) {
+      setError('Please choose a .csv file. In Excel: File → Save As → "CSV (Comma delimited)".');
+      return;
+    }
+    if (file.size > 2 * 1024 * 1024) {
+      setError('The file is too large (max 2 MB).');
+      return;
+    }
+    const { rows, error: parseError } = parseFile(await file.text());
+    if (parseError) { setError(parseError); return; }
+    setBusy(true);
+    try {
+      setResult(await onImport(rows));
+    } catch (err) {
+      setError(err.message || 'Import failed');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <ModalWrapper isOpen={isOpen} onClose={close} title="Import Cities">
+      <div className="space-y-4 text-sm text-slate-700">
+        <div className="rounded-xl bg-slate-50 border border-slate-200 p-4 space-y-2">
+          <p className="font-bold text-slate-800">File format (.csv)</p>
+          <p>First row = column names: <b>City Name</b>, <b>City Code / Pin Code</b>, <b>State</b>, <b>Country</b>, <b>Status</b> (Active / Disabled). Only City Name is required.</p>
+          <p className="text-xs text-slate-500">A city that already exists (same name + state) gets its code, country and status updated from the filled cells. Other rows are added as new cities. An exported file can be edited and imported back.</p>
+          <button type="button" onClick={onDownloadSample} className="text-brand-primary font-bold underline underline-offset-2">
+            Download sample file
+          </button>
+        </div>
+
+        <input ref={fileRef} type="file" accept=".csv,text/csv,.txt" className="hidden" onChange={handleFile} />
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => fileRef.current?.click()}
+          className="w-full py-3 rounded-xl border-2 border-dashed border-purple-300 bg-purple-50 hover:bg-purple-100 text-brand-primary font-bold transition-colors disabled:opacity-60 disabled:cursor-wait"
+        >
+          {busy ? `Importing ${fileName}...` : (fileName ? `Choose another file (last: ${fileName})` : 'Choose CSV file')}
+        </button>
+
+        {error && <p className="font-semibold text-rose-600 bg-rose-50 border border-rose-100 rounded-xl px-3 py-2">{error}</p>}
+
+        {result && (
+          <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 space-y-2">
+            <p className="font-bold text-emerald-800">Import finished</p>
+            <div className="grid grid-cols-4 gap-2 text-center">
+              {[
+                ['Added', result.created, 'text-emerald-700'],
+                ['Updated', result.updated, 'text-blue-700'],
+                ['Unchanged', result.unchanged, 'text-slate-600'],
+                ['Skipped', result.skipped?.length || 0, 'text-amber-700']
+              ].map(([label, n, cls]) => (
+                <div key={label} className="bg-white rounded-lg border border-emerald-100 py-2">
+                  <div className={`text-lg font-black ${cls}`}>{n}</div>
+                  <div className="text-[10px] font-bold uppercase text-slate-500">{label}</div>
+                </div>
+              ))}
+            </div>
+            {result.skipped?.length > 0 && (
+              <div className="max-h-40 overflow-y-auto bg-white rounded-lg border border-amber-100 p-2 text-xs space-y-1">
+                {result.skipped.map((s, i) => (
+                  <p key={i} className="text-amber-800">Row {s.line}{s.name ? ` (${s.name})` : ''}: {s.reason}</p>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        <div className="pt-2 flex justify-end">
+          <button type="button" onClick={close} disabled={busy} className="px-5 py-2.5 rounded-xl font-bold text-sm text-slate-600 hover:bg-slate-100 disabled:opacity-50">
+            {result ? 'Done' : 'Cancel'}
+          </button>
+        </div>
+      </div>
     </ModalWrapper>
   );
 };
