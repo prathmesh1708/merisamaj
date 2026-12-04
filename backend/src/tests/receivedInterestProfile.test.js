@@ -27,13 +27,13 @@ test('a sender of a pending interest shows full details to the receiver', () => 
   assert.strictEqual(out.detailsUnlockedByInterest, true);
 });
 
-test('contact details, address, age and date of birth stay hidden', () => {
+test('contact details, address and date of birth stay hidden; the age is shown', () => {
   const out = buildReceivedInterestProfile(makeProfile(true), { canViewPhotos: true });
   assert.strictEqual(out.userId.phone, undefined);
   assert.strictEqual(out.userId.email, undefined);
   assert.strictEqual(out.location.address, undefined);
   assert.deepStrictEqual(out.contactSharing, { phone: false, email: false });
-  assert.strictEqual(out.age, undefined);
+  assert.strictEqual(out.age, require('../utils/age').ageOn(new Date('2000-01-01')));
   assert.strictEqual(out.personal.dateOfBirth, undefined);
 });
 

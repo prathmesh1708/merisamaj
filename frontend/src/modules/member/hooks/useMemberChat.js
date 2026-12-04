@@ -97,6 +97,9 @@ export const useMemberChat = (conversationId) => {
   const [hasMore, setHasMore]       = useState(false);
   const [page, setPage]             = useState(1);
   const [otherUser, setOtherUser]   = useState(null);
+  // Matrimonial chats only: { partnerProfileId, readReceipts, isReadOnly }
+  const [matrimonial, setMatrimonial] = useState(null);
+  const [errorCode, setErrorCode]   = useState(null);
   const { user } = useAuth();
   const LIMIT = 50;
 
@@ -114,11 +117,13 @@ export const useMemberChat = (conversationId) => {
       const total     = res.data?.data?.total || 0;
       const targetUser = res.data?.data?.otherUser;
       if (targetUser) setOtherUser(targetUser);
+      if (pageNum === 1) setMatrimonial(res.data?.data?.matrimonial || null);
       setMessages(prev => prepend ? [...fetched, ...prev] : fetched);
       setHasMore(total > pageNum * LIMIT);
       setPage(pageNum);
     } catch (err) {
       setError(err.response?.data?.message || 'Failed to load messages.');
+      setErrorCode(err.response?.data?.code || null);
     } finally {
       setLoading(false);
     }
@@ -376,6 +381,8 @@ export const useMemberChat = (conversationId) => {
   return {
     messages,
     otherUser,
+    matrimonial,
+    errorCode,
     loading,
     sending,
     error,

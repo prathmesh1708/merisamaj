@@ -387,9 +387,13 @@ export const AnimatedIconCards = ({
     return true;
   };
 
+  // Every card off (or its module switched off) → render nothing, not an empty row with margins
+  const visibleCards = cards.filter(c => c.isActive !== false && isModuleEnabled(c));
+  if (visibleCards.length === 0) return null;
+
   return (
     <div className="px-3 mt-4 sm:mt-5 mb-1 relative z-10 flex gap-2.5 sm:gap-3.5">
-      {cards.filter(c => c.isActive !== false && isModuleEnabled(c)).map((card) => {
+      {visibleCards.map((card) => {
         const badgeNum = getBadgeCount(card);
         const navPath = card.targetRoute || card.path;
 

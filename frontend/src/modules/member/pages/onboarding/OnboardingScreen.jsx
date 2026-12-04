@@ -6,7 +6,7 @@ import {
   User, Camera, Bell, Mail, Check, Clock, ShieldCheck, GraduationCap,
   Briefcase, FileText, Sparkles, ChevronDown, PlusCircle, CheckCircle2,
   Lock, Eye, AlertCircle, ClipboardCheck, Globe, EyeOff, Trash2, Edit3, Heart,
-  Search
+  Search, LogIn
 } from 'lucide-react';
 import { useData } from '../../context/DataProvider';
 import { getDistrictsForState } from '../../data/indianDistricts';
@@ -855,8 +855,25 @@ const OnboardingScreen = () => {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const focusVerification = ['aadhaar', 'face'].includes(searchParams.get('verification')) ? searchParams.get('verification') : null;
-  const { loginUser, setLanguage, language } = useData();
-  const { auth, setAuth } = useAuth();
+  const { loginUser, logoutUser, setLanguage, language } = useData();
+  const { auth, setAuth, logout } = useAuth();
+
+  // "Login" on step 1: leave this unfinished registration and sign in to another
+  // account. The session made by registration is ended first, otherwise the app
+  // keeps sending this number back to the registration steps.
+  const [leavingToLogin, setLeavingToLogin] = useState(false);
+  const handleGoToLogin = async () => {
+    if (leavingToLogin) return;
+    if (!window.confirm('Stop registration and go to Login?\nYou can finish registering this number later by logging in with it.')) return;
+    setLeavingToLogin(true);
+    try {
+      if (typeof logoutUser === 'function') await logoutUser();
+      else await logout();
+    } finally {
+      // logout() already redirects; this covers the case where it didn't
+      navigate('/member/login', { replace: true, state: { skipLanguage: true } });
+    }
+  };
 
   // Onboarding Wizard State
   const [step, setStep] = useState('onboarding-1'); 
@@ -1666,6 +1683,20 @@ const OnboardingScreen = () => {
                   setTimeout(() => setToastMessage(''), 3000);
                 }}
               />
+
+              {/* Don't want to register this number? Leave and log in to an existing account */}
+              <div className="pt-4 border-t border-slate-200/70">
+                <p className="text-[12px] text-slate-500 font-semibold mb-2">Already have an account?</p>
+                <button
+                  type="button"
+                  disabled={leavingToLogin}
+                  onClick={handleGoToLogin}
+                  className="w-full py-3 rounded-2xl border-2 border-[#7C3AED] text-[#7C3AED] bg-white text-sm font-extrabold flex items-center justify-center gap-2 hover:bg-purple-50 transition-colors press-scale disabled:opacity-60"
+                >
+                  <LogIn size={17} strokeWidth={2.5} />
+                  {leavingToLogin ? 'Opening login...' : 'Login'}
+                </button>
+              </div>
             </div>
           )}
 

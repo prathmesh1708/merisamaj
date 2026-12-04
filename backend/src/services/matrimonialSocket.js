@@ -81,6 +81,10 @@ const matrimonialSocket = (io) => {
           return socket.emit('error', { message: 'This matrimonial conversation has been archived after marriage confirmation. Messages are read-only.', code: 'CONVERSATION_ARCHIVED' });
         }
 
+        // Same rules as every other path: chat plan, accepted interest, message limit
+        const block = await require('./matrimonialChatGuard').matrimonialSendBlock(conversation, userId);
+        if (block) return socket.emit('error', { message: block.message, code: block.code });
+
         const newMsg = await Message.create({
           conversationId,
           senderId:    userId,

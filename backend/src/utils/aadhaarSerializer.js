@@ -6,6 +6,8 @@
  *        → publicAadhaar:  { isAadhaarVerified, aadhaarVerifiedName }
  *   The member themself
  *        → selfAadhaar:    + { aadhaarMasked, aadhaarVerifiedAt }
+ *   A matrimonial match whose interest was ACCEPTED (since 2026-12-04)
+ *        → matchAadhaar:   { verifiedName, gender, location: district + state }
  *   Admin (role admin / super_admin / master_admin — NOT admin sub-heads),
  *   only via GET /admin/users/:id/aadhaar (audited)
  *        → adminAadhaar:   full KYC record (DOB, gender, address, photo flag, reference…)
@@ -87,6 +89,39 @@ const adminAadhaar = (user, record, details) => {
 };
 
 /**
+ * District and state from the Aadhaar address ("..., Khargone, Madhya Pradesh, 451001,
+ * India" → "Khargone, Madhya Pradesh"). The PIN and country are dropped. Returns null
+ * unless the address has at least 3 comma parts, so a one-line address (house and street
+ * not separable) is never passed on whole.
+ */
+const districtStateOf = (address) => {
+  const parts = String(address || '').split(',')
+    .map(s => s.replace(/\b\d{6}\b/g, '').replace(/^[\s\-–]+|[\s\-–]+$/g, '').trim())
+    .filter(s => s && !/^india$/i.test(s));
+  if (parts.length < 3) return null;
+  const tail = parts.slice(-2);
+  return tail.every(s => s.length <= 40) ? tail.join(', ') : null;
+};
+
+/**
+ * What a member with an ACCEPTED interest sees in "Aadhaar Verified Details" (user's
+ * choice, 2026-12-04): the verified name, gender, and district + state only. Never the
+ * DOB, the full address, the photo or any part of the number.
+ * @param user    User with isAadharVerified / aadhaarVerifiedName
+ * @param record  AadhaarKycRecord (lean) or null
+ * @param details decrypted { gender, address } or null
+ */
+const matchAadhaar = (user, record, details) => {
+  if (!user?.isAadharVerified) return null;
+  return {
+    verifiedName: user.aadhaarVerifiedName || record?.verifiedName || null,
+    gender: genderLabel(details?.gender),
+    location: districtStateOf(details?.address),
+    verifiedAt: record?.verifiedAt || null
+  };
+};
+
+/**
  * A user object safe for non-admin viewers: internal Aadhaar fields removed and
  * the public pair added. Works on lean objects and plain copies.
  */
@@ -105,5 +140,7 @@ module.exports = {
   publicAadhaar,
   selfAadhaar,
   adminAadhaar,
+  districtStateOf,
+  matchAadhaar,
   withPublicAadhaar
 };

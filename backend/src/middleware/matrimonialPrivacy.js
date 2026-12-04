@@ -13,13 +13,15 @@
  *
  * Nothing else is sent (no account id either: it would lead to the member's social
  * profile, i.e. their name and clear avatar). Once an interest is accepted, both see
- * the full profile except age / date of birth, which only the owner ever sees.
+ * the full profile. The AGE (from the member's own date of birth, never Aadhaar) is shown
+ * to every viewer since 2026-12-04; the date of birth itself only to the owner.
  *
  * Viewers whose plan lacks `viewProfilePhotos` get the blurred photo for public
  * profiles too (callers pass canViewPhotos: false).
  */
 
 const { publicAadhaar } = require('../utils/aadhaarSerializer');
+const { ageOn } = require('../utils/age');
 
 const idOf = (v) => (v ? String(v._id || v) : null);
 
@@ -34,18 +36,15 @@ const primaryPhotoOf = (profile) => {
   return photos.find(p => p.isPrimary) || photos[0] || null;
 };
 
-// Age from the date of birth. The `age` virtual is missing on lean() results, and the
-// DOB itself is never sent to unconnected members, so the server works it out.
+// Age in years from the date of birth the MEMBER entered: the matrimonial profile's
+// date of birth, else the one given at registration (account `dob`, when populated).
+// Never from Aadhaar — the Aadhaar date of birth stays only in the encrypted admin
+// KYC record. Since 2026-12-04 (user's choice) every viewer sees this age; the date
+// of birth itself is still sent only to the owner.
 const ageOf = (profile) => {
-  if (typeof profile?.age === 'number') return profile.age;
-  const dob = profile?.personal?.dateOfBirth;
-  if (!dob) return null;
-  const today = new Date();
-  const birth = new Date(dob);
-  let age = today.getFullYear() - birth.getFullYear();
-  const m = today.getMonth() - birth.getMonth();
-  if (m < 0 || (m === 0 && today.getDate() < birth.getDate())) age--;
-  return age;
+  const owner = profile?.userId && typeof profile.userId === 'object' ? profile.userId : null;
+  const age = ageOn(profile?.personal?.dateOfBirth || owner?.dob);
+  return age !== null && age >= 0 && age < 130 ? age : null;
 };
 
 /** The name a not-yet-connected member may see (null for public profiles). */
@@ -90,7 +89,8 @@ const buildRestrictedProfile = (profile, { canViewPhotos = true } = {}) => {
       ...(isPrivate ? { fullName: profile.personal?.fullName } : {})
     },
     horoscope: { manglik: profile.horoscope?.manglik || "Don't Know" },
-    // Age and DOB are never sent to other members (age filters run on the server)
+    // Age (years) is shown to everyone; the date of birth itself never leaves the server
+    age: ageOf(profile),
     education: {
       highestQualification: profile.education?.highestQualification,
       profession:           profile.education?.profession,
@@ -151,11 +151,12 @@ const buildFullProfile = (profile, features = {}, { isOwner = false } = {}) => {
     }
   }
 
-  // Age / date of birth: only the owner sees them — never other members, even connected ones
-  if (isOwner) {
-    full.age = ageOf(profile);
-  } else {
-    delete full.age;
+  // Age (years, from the member's own date of birth) for everyone; the date of birth
+  // itself only for the owner
+  full.age = ageOf(profile);
+  // never pass the account's registration dob along with the populated account
+  if (full.userId && typeof full.userId === 'object') delete full.userId.dob;
+  if (!isOwner) {
     // copy first: for lean profiles `personal` is shared with the caller's object
     if (full.personal) {
       const { dateOfBirth, ...personal } = full.personal;
@@ -177,7 +178,7 @@ const buildFullProfile = (profile, features = {}, { isOwner = false } = {}) => {
  *   - photos follow the usual rules (private → blurred; public → clear only with the
  *     plan's viewProfilePhotos), exactly as for any unconnected viewer;
  *   - contact details (account phone/email, street address) stay hidden until accepted;
- *   - age / date of birth stay hidden (never sent to other members).
+ *   - the date of birth stays hidden (the age is shown, as for every viewer).
  */
 const buildReceivedInterestProfile = (profile, { canViewPhotos = true } = {}) => {
   const full = buildFullProfile(profile, { contactDetailsAccess: false });

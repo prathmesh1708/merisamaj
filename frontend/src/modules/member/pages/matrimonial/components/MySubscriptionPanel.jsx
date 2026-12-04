@@ -1,5 +1,6 @@
 import React, { useEffect, useState, useCallback } from 'react';
-import { CalendarClock, Eye, Heart, MessageCircle, Receipt, Loader2, RefreshCw, Sparkles } from 'lucide-react';
+import { createPortal } from 'react-dom';
+import { CalendarClock, ChevronRight, Eye, Heart, History, MessageCircle, Receipt, Loader2, RefreshCw, Sparkles, X } from 'lucide-react';
 import { matrimonialSubscriptionService } from '../../../../../core/api/matrimonialService';
 
 const fmtDate = (d) => (d ? new Date(d).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '—');
@@ -12,8 +13,10 @@ const STATE_BADGE = {
   expired:         { label: 'Expired',         cls: 'bg-slate-100 text-slate-500 border-slate-200' },
   upcoming:        { label: 'Starts later',    cls: 'bg-indigo-50 text-indigo-700 border-indigo-200' },
   payment_pending: { label: 'Payment pending', cls: 'bg-amber-50 text-amber-700 border-amber-200' },
-  payment_failed:  { label: 'Payment failed',  cls: 'bg-red-50 text-red-600 border-red-200' }
+  payment_failed:  { label: 'Payment failed',  cls: 'bg-red-50 text-red-600 border-red-200' },
+  refunded:        { label: 'Refunded',        cls: 'bg-slate-100 text-slate-600 border-slate-200' }
 };
+const LIVE_STATES = ['active', 'grace', 'upcoming', 'payment_pending'];
 
 /** One usage meter: "3 of 10 used today" with a bar (or "Unlimited"). */
 const UsageMeter = ({ icon: Icon, label, used, limit, resetText }) => {
@@ -57,6 +60,7 @@ export const MySubscriptionPanel = ({ refreshKey = 0 }) => {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [showHistory, setShowHistory] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -93,6 +97,11 @@ export const MySubscriptionPanel = ({ refreshKey = 0 }) => {
   }
 
   const { current, limits = {}, usage = {}, history = [], totalSpent = 0 } = data || {};
+  // "My plans" keeps the current plan and plans still to come; expired, cancelled and
+  // failed ones are under "Plan history"
+  const isLive = (item) => item.isCurrent || LIVE_STATES.includes(item.state);
+  const livePlans = history.filter(isLive);
+  const pastPlans = history.filter(item => !isLive(item));
   const daysPct = current ? Math.min(100, Math.round((current.daysUsed / current.totalDays) * 100)) : 0;
   const monthlyReset = `resets ${fmtDate(usage.monthlyResetAt)}`;
   // Each limit resets daily or monthly, as the member's plan says
@@ -186,53 +195,128 @@ export const MySubscriptionPanel = ({ refreshKey = 0 }) => {
       <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-4">
         <div className="flex items-center justify-between mb-3">
           <h4 className="text-[11px] font-black text-slate-800 uppercase tracking-wider flex items-center gap-1.5">
-            <Receipt size={13} /> My plans ({history.length})
+            <Receipt size={13} /> My plans ({livePlans.length})
           </h4>
           {totalSpent > 0 && (
             <span className="text-[11px] font-bold text-slate-500">Total paid ₹{totalSpent.toLocaleString('en-IN')}</span>
           )}
         </div>
 
-        {history.length === 0 ? (
-          <p className="text-[11.5px] text-slate-400 text-center font-semibold py-3">You haven't bought a plan yet.</p>
+        {livePlans.length === 0 ? (
+          <p className="text-[11.5px] text-slate-400 text-center font-semibold py-3">
+            {history.length === 0 ? "You haven't bought a plan yet." : 'No active plan right now. Your earlier plans are in the history.'}
+          </p>
         ) : (
           <div className="space-y-2">
-            {history.map(item => {
-              const badge = STATE_BADGE[item.state] || STATE_BADGE.expired;
-              return (
-                <div
-                  key={item._id}
-                  className={`px-3 py-2.5 rounded-xl border ${item.isCurrent ? 'bg-rose-50/60 border-rose-200' : 'bg-slate-50 border-slate-100'}`}
-                >
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <p className="text-[12.5px] font-bold text-slate-800 truncate">
-                        {item.planName}
-                        {item.isCurrent && <span className="ml-1.5 text-[9.5px] font-black text-rose-600 uppercase">· Current</span>}
-                      </p>
-                      <p className="text-[10.5px] text-slate-400 font-semibold mt-0.5">
-                        {fmtDate(item.startDate)} – {fmtDate(item.endDate)} · {item.durationInDays} days
-                      </p>
-                    </div>
-                    <div className="text-right shrink-0">
-                      <p className="text-[13px] font-black text-slate-800">₹{(item.pricePaid || 0).toLocaleString('en-IN')}</p>
-                      <span className={`inline-block mt-0.5 px-1.5 py-0.5 rounded-md border text-[9px] font-black uppercase tracking-wide ${badge.cls}`}>
-                        {badge.label}
-                      </span>
-                    </div>
-                  </div>
-                  {item.paymentId && (
-                    <p className="text-[10px] text-slate-400 font-medium mt-1 truncate">
-                      Bought {fmtDate(item.purchasedAt)} · Ref {item.paymentId}
-                    </p>
-                  )}
-                </div>
-              );
-            })}
+            {livePlans.map(item => <PlanRow key={item._id} item={item} />)}
           </div>
         )}
+
+        {pastPlans.length > 0 && (
+          <button
+            type="button"
+            onClick={() => setShowHistory(true)}
+            className="mt-3 w-full flex items-center justify-between gap-2 px-3.5 py-3 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 active:scale-[0.99] transition-all"
+          >
+            <span className="flex items-center gap-2 text-[12.5px] font-bold text-slate-700">
+              <History size={15} className="text-rose-500" /> Plan history
+              <span className="text-[10.5px] font-black text-slate-500 bg-slate-100 rounded-full px-2 py-0.5">{pastPlans.length}</span>
+            </span>
+            <span className="flex items-center gap-1 text-[10.5px] font-semibold text-slate-400">
+              Expired &amp; cancelled <ChevronRight size={15} />
+            </span>
+          </button>
+        )}
       </div>
+
+      {showHistory && (
+        <PlanHistorySheet plans={pastPlans} totalSpent={totalSpent} onClose={() => setShowHistory(false)} />
+      )}
     </div>
+  );
+};
+
+/** One plan bought: name, dates, price and how it stands today. */
+const PlanRow = ({ item }) => {
+  const badge = STATE_BADGE[item.state] || STATE_BADGE.expired;
+  const free = !(Number(item.pricePaid) > 0);
+  return (
+    <div className={`px-3 py-2.5 rounded-xl border ${item.isCurrent ? 'bg-rose-50/60 border-rose-200' : 'bg-slate-50 border-slate-100'}`}>
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0">
+          <p className="text-[12.5px] font-bold text-slate-800 truncate">
+            {item.planName}
+            {item.isCurrent && <span className="ml-1.5 text-[9.5px] font-black text-rose-600 uppercase">· Current</span>}
+          </p>
+          <p className="text-[10.5px] text-slate-400 font-semibold mt-0.5">
+            {fmtDate(item.startDate)} – {fmtDate(item.endDate)} · {item.durationInDays} days
+          </p>
+        </div>
+        <div className="text-right shrink-0">
+          <p className={`text-[13px] font-black ${free ? 'text-emerald-600' : 'text-slate-800'}`}>
+            {free ? 'Free' : `₹${Number(item.pricePaid).toLocaleString('en-IN')}`}
+          </p>
+          <span className={`inline-block mt-0.5 px-1.5 py-0.5 rounded-md border text-[9px] font-black uppercase tracking-wide ${badge.cls}`}>
+            {badge.label}
+          </span>
+        </div>
+      </div>
+      {item.state === 'cancelled' && new Date(item.endDate) > new Date() && (
+        <p className="text-[10px] text-slate-500 font-semibold mt-1">Usable until {fmtDate(item.endDate)}; won't renew.</p>
+      )}
+      {item.paymentId ? (
+        <p className="text-[10px] text-slate-400 font-medium mt-1 truncate">
+          Bought {fmtDate(item.purchasedAt)} · Ref {item.paymentId}
+        </p>
+      ) : free && (
+        <p className="text-[10px] text-slate-400 font-medium mt-1 truncate">Given free on {fmtDate(item.purchasedAt)}</p>
+      )}
+    </div>
+  );
+};
+
+/** Bottom sheet listing the plans that have expired or were cancelled. */
+const PlanHistorySheet = ({ plans, totalSpent, onClose }) => {
+  useEffect(() => {
+    const onKey = (e) => { if (e.key === 'Escape') onClose(); };
+    document.addEventListener('keydown', onKey);
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [onClose]);
+
+  return createPortal(
+    <div className="fixed inset-0 z-[1000] flex items-end sm:items-center justify-center bg-slate-900/40" onClick={onClose}>
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="Plan history"
+        onClick={(e) => e.stopPropagation()}
+        className="w-full sm:max-w-md bg-white rounded-t-3xl sm:rounded-3xl shadow-2xl max-h-[85vh] flex flex-col"
+      >
+        <div className="flex items-start justify-between gap-3 px-5 pt-5 pb-3 border-b border-slate-100">
+          <div className="min-w-0">
+            <h3 className="text-[15px] font-black text-slate-900 flex items-center gap-2">
+              <History size={17} className="text-rose-500" /> Plan history
+            </h3>
+            <p className="text-[11px] font-semibold text-slate-400 mt-0.5">
+              Plans that have expired or were cancelled{totalSpent > 0 ? ` · Total paid ₹${totalSpent.toLocaleString('en-IN')}` : ''}
+            </p>
+          </div>
+          <button type="button" onClick={onClose} aria-label="Close"
+            className="w-8 h-8 rounded-full bg-slate-100 text-slate-500 flex items-center justify-center shrink-0 hover:bg-slate-200">
+            <X size={16} />
+          </button>
+        </div>
+        <div className="overflow-y-auto px-5 py-4 space-y-2 pb-[max(1rem,env(safe-area-inset-bottom))]">
+          {plans.map(item => <PlanRow key={item._id} item={item} />)}
+        </div>
+      </div>
+    </div>,
+    document.body
   );
 };
 

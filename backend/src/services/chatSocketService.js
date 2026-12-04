@@ -193,6 +193,12 @@ const chatSocketService = (io) => {
           return socket.emit('chat:error', { message: 'Conversation not found or access denied.' });
         }
 
+        // Matrimonial chats: chat plan, accepted interest, not archived, message limit
+        const { matrimonialSendBlock } = require('./matrimonialChatGuard');
+        const matBlock = await matrimonialSendBlock(conversation, userId);
+        if (matBlock) return socket.emit('chat:error', { message: matBlock.message, code: matBlock.code });
+        const chatModule = conversation.type === 'matrimonial' ? 'matrimonial' : 'chat';
+
         // For group conversations, check chatPermissions
         let group = null;
         if (conversation.type === 'group' && conversation.referenceId) {
@@ -246,12 +252,12 @@ const chatSocketService = (io) => {
 
           if (isOnline(pid)) {
             // Online (already marked delivered above) → push in case the app is in the background
-            pushChatMessage({ userId: pid, senderName, preview, groupName: group?.name, groupId: group?._id, conversationId });
+            pushChatMessage({ userId: pid, senderName, preview, groupName: group?.name, groupId: group?._id, conversationId, module: chatModule });
           } else if (group) {
             // Offline → bell notification + push (sent by createNotification)
             notifyGroupMessage([pid], senderName, group._id, group.name, preview, conversationId);
           } else {
-            notifyNewMessage(pid, senderName, conversationId, 'chat', preview);
+            notifyNewMessage(pid, senderName, conversationId, chatModule, preview);
           }
         }
 

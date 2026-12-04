@@ -23,6 +23,29 @@ const { getUsage } = require('../../services/matrimonialUsageService');
 const { syncMembership } = require('../../services/membershipService');
 const { quoteSubscription } = require('../../services/subscriptionPricingService');
 
+/**
+ * How a purchase stands today, for the member's plan list. Returns null for a checkout
+ * that was never paid (abandoned or cancelled at the payment step): not a plan bought.
+ *
+ * Only a checkout in progress (status 'pending') awaits payment. ₹0 plans given outside
+ * checkout (e.g. the bulk grant of 21 Jul 2026) kept the default paymentStatus 'pending'
+ * although nothing was ever to be paid; like the admin's "Grant Free", they are plans
+ * the member has, so they get the normal active / cancelled / expired state.
+ */
+const purchaseState = (p, now) => {
+  if (p.status === 'pending') {
+    return p.checkoutExpiresAt && new Date(p.checkoutExpiresAt) < now ? null : 'payment_pending';
+  }
+  if (p.paymentStatus === 'cancelled') return null;
+  if (p.paymentStatus === 'failed') return 'payment_failed';
+  if (p.paymentStatus === 'refunded') return 'refunded';
+  if (p.paymentStatus === 'pending' && Number(p.pricePaid) > 0) return 'payment_pending';
+  if (new Date(p.startDate) > now) return 'upcoming';
+  if (new Date(p.endDate) < now) return 'expired';
+  return p.status; // active | grace | cancelled (still usable until the end date)
+};
+exports.purchaseState = purchaseState;
+
 exports.quotePurchase = async (req, res) => {
   try {
     const plan = await SubscriptionPlan.findById(req.body.planId);
@@ -134,13 +157,8 @@ exports.getSubscriptionOverview = async (req, res) => {
       };
     }
 
-    // How each past purchase stands today
-    const history = purchases.map(p => {
-      let state = p.status;
-      if (p.paymentStatus === 'pending') state = 'payment_pending';
-      else if (p.paymentStatus === 'failed') state = 'payment_failed';
-      else if (new Date(p.startDate) > now) state = 'upcoming';
-      else if (new Date(p.endDate) < now) state = 'expired';
+    // How each purchase stands today (unpaid, abandoned checkouts left out)
+    const history = purchases.map(p => ({ p, state: purchaseState(p, now) })).filter(x => x.state).map(({ p, state }) => {
       return {
         _id: p._id,
         planName: p.planName,
@@ -393,12 +411,7 @@ exports.getAppOverview = async (req, res) => {
       };
     }
 
-    const history = purchases.map(p => {
-      let state = p.status;
-      if (p.paymentStatus === 'pending') state = 'payment_pending';
-      else if (p.paymentStatus === 'failed') state = 'payment_failed';
-      else if (new Date(p.startDate) > now) state = 'upcoming';
-      else if (new Date(p.endDate) < now) state = 'expired';
+    const history = purchases.map(p => ({ p, state: purchaseState(p, now) })).filter(x => x.state).map(({ p, state }) => {
       return {
         _id: p._id, planName: p.planName, pricePaid: p.pricePaid, durationInDays: p.durationInDays,
         startDate: p.startDate, endDate: p.endDate, purchasedAt: p.createdAt,

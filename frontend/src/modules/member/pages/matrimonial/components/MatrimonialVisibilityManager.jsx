@@ -898,24 +898,8 @@ export const MatrimonialVisibilityManager = ({
                 </div>
                 <div>
                   <span className="text-[13.5px] font-bold text-slate-800">Edit Profile</span>
-                  <p className="text-[10.5px] text-slate-400">Biodata, education, gotra & details</p>
-                </div>
-              </div>
-              <ChevronRight size={18} className="text-slate-400 group-hover:text-rose-600 group-hover:translate-x-0.5 transition-all" />
-            </button>
-
-            {/* 1b. All profile details (full form) */}
-            <button
-              onClick={() => navigate('/member/matrimonial/setup')}
-              className="w-full px-5 py-4 flex items-center justify-between hover:bg-slate-50 active:bg-slate-100 transition-colors text-left group"
-            >
-              <div className="flex items-center gap-3.5">
-                <div className="w-8 h-8 rounded-full bg-slate-100 group-hover:bg-rose-50 text-slate-600 group-hover:text-rose-600 flex items-center justify-center transition-colors">
-                  <FileText size={16} />
-                </div>
-                <div>
-                  <span className="text-[13.5px] font-bold text-slate-800">Add More Details</span>
-                  <p className="text-[10.5px] text-slate-400">Religion, horoscope, family, lifestyle & career</p>
+                  {/* "Add More Details" (religion, horoscope, family…) now lives inside Edit Profile */}
+                  <p className="text-[10.5px] text-slate-400">Biodata, education, gotra, family, horoscope & more</p>
                 </div>
               </div>
               <ChevronRight size={18} className="text-slate-400 group-hover:text-rose-600 group-hover:translate-x-0.5 transition-all" />
@@ -1752,6 +1736,26 @@ export const MatrimonialVisibilityManager = ({
         </div>
 
         <form onSubmit={handleSaveProfileForm} className="p-4 space-y-4 max-w-lg mx-auto w-full">
+          {/* Add More Details — the rest of the profile shown to matches (religion, horoscope,
+              family, lifestyle, career) is filled on the full details page. At the top so it
+              is seen first (it used to be a separate menu row and a card at the very bottom). */}
+          <button
+            type="button"
+            onClick={() => navigate('/member/matrimonial/setup')}
+            className="w-full text-left bg-gradient-to-r from-rose-50 to-pink-50 border border-rose-200 rounded-2xl p-4 flex items-center gap-3 active:scale-[0.99] transition-transform shadow-xs"
+          >
+            <div className="w-9 h-9 rounded-xl bg-white border border-rose-100 text-rose-600 flex items-center justify-center shrink-0">
+              <FileText size={17} />
+            </div>
+            <div className="flex-1 min-w-0">
+              <span className="block text-[13.5px] font-black text-rose-700">Add More Details</span>
+              <span className="block text-[11px] text-rose-900/70 font-semibold mt-0.5 leading-relaxed">
+                Religion, mother tongue, rashi & star, company, father's & mother's occupation, brothers & sisters, family type & values, smoking & drinking
+              </span>
+            </div>
+            <ChevronRight size={18} className="text-rose-400 shrink-0" />
+          </button>
+
           {/* Basic Details */}
           <div className="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-xs space-y-3.5">
             <h3 className="text-xs font-black text-rose-600 uppercase tracking-wider">Personal Information</h3>
@@ -2013,18 +2017,6 @@ export const MatrimonialVisibilityManager = ({
               placeholder="Describe your personality, hobbies, family background..."
             />
           </div>
-
-          {/* The rest of the profile (shown to matches) is filled on the full details page */}
-          <button
-            type="button"
-            onClick={() => navigate('/member/matrimonial/setup')}
-            className="w-full text-left bg-rose-50/70 border border-rose-100 rounded-2xl p-4 active:scale-[0.99] transition-transform"
-          >
-            <span className="block text-[13px] font-black text-rose-700">Add more details →</span>
-            <span className="block text-[11px] text-rose-900/70 font-semibold mt-1 leading-relaxed">
-              Religion, mother tongue, rashi & star, company, father's & mother's occupation, brothers & sisters, family type & values, smoking & drinking
-            </span>
-          </button>
 
           <button
             type="submit"

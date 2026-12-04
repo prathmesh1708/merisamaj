@@ -287,14 +287,16 @@ test('User schema hides aadhaarLast4 / aadhaarVerifiedAt / aadhaarHash unless ex
   });
 });
 
-// ─── 7. Matrimonial: age / DOB only for the owner ───────────────────────────
-test('matrimonial: other members never get age or date of birth; the owner does', () => {
+// ─── 7. Matrimonial: age for everyone (from the member's own DOB), DOB only for the owner ──
+test('matrimonial: other members get the age but never the date of birth; the owner gets both', () => {
+  const expectedAge = require('../utils/age').ageOn(new Date('1995-04-12'));
   const restricted = buildRestrictedProfile(matrimonialProfile(true));
-  assert.ok(!('age' in restricted));
+  assert.equal(restricted.age, expectedAge);
   assert.ok(!JSON.stringify(restricted).includes('dateOfBirth'));
+  assert.ok(!JSON.stringify(restricted).includes('1995'));
 
   const connected = buildFullProfile(matrimonialProfile(false));
-  assert.ok(!('age' in connected));
+  assert.equal(connected.age, expectedAge);
   assert.ok(!('dateOfBirth' in (connected.personal || {})));
 
   const owner = buildFullProfile(matrimonialProfile(false), {}, { isOwner: true });

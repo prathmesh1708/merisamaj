@@ -604,7 +604,10 @@ const MyProfilePage = () => {
           <button 
             onClick={() => {
               if (isMe) {
-                navigate('/member/social');
+                // Back to wherever they came from (it always went to Social before — even
+                // for members whose community has the Social Feed switched off)
+                if ((window.history.state?.idx ?? 0) > 0) navigate(-1);
+                else navigate('/member/home', { replace: true });
               } else if (location.state?.fromCity) {
                 navigate('/member/leadership', { state: { activeCityDetail: location.state.fromCity } });
               } else {

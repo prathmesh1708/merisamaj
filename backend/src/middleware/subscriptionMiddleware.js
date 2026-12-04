@@ -41,22 +41,32 @@ const getActiveSubscription = async (userId, planType = 'matrimonial') => {
   return subs[0] || null;
 };
 
+// The Free matrimonial plan as the Admin configured it (active, price 0), or null.
+const getFreeMatrimonialPlan = () =>
+  SubscriptionPlan.findOne({ isActive: true, price: 0, planType: { $ne: 'app' } }).sort({ displayOrder: 1 }).lean();
+
+// "All Sub-Communities Access" switched on in the Free plan is free for everyone, paid
+// or not (the admin page says "Anything you switch on here is free for everyone").
+const freePlanGrantsAllSubCommunities = async () =>
+  (await getFreeMatrimonialPlan())?.features?.allSubCommunitiesAccess === true;
+
 // ─── Get effective features (subscription snapshot or free defaults) ──────────
 const getEffectiveFeatures = async (userId) => {
   const sub = await getActiveSubscription(userId);
   if (sub) {
     const features = withMatrimonialDefaults(sub.featuresSnapshot || {}, { paid: true });
-    // This entitlement comes from the active subscription's package snapshot.
-    // With no active subscription, even a misconfigured Free plan cannot unlock it.
-    features.allSubCommunitiesAccess = sub.status !== 'cancelled' && sub.featuresSnapshot?.allSubCommunitiesAccess === true;
+    // From the subscription's package snapshot (not once cancelled), or from the Free
+    // plan when the admin made it free for everyone.
+    features.allSubCommunitiesAccess = (sub.status !== 'cancelled' && sub.featuresSnapshot?.allSubCommunitiesAccess === true)
+      || await freePlanGrantsAllSubCommunities();
     return { features, subscription: sub };
   }
 
   // No paid plan: use the Free plan exactly as the Admin configured it (active, price 0).
-  const freePlan = await SubscriptionPlan.findOne({ isActive: true, price: 0, planType: { $ne: 'app' } }).sort({ displayOrder: 1 }).lean();
+  const freePlan = await getFreeMatrimonialPlan();
   if (freePlan?.features) {
     const features = withMatrimonialDefaults({ ...FREE_FALLBACK, ...freePlan.features }, { paid: false });
-    features.allSubCommunitiesAccess = false;
+    features.allSubCommunitiesAccess = freePlan.features.allSubCommunitiesAccess === true;
     return { features, subscription: null };
   }
 
@@ -208,4 +218,4 @@ const requireAppPermission = (key) => async (req, res, next) => {
   }
 };
 
-module.exports = { checkFeature, checkInterestLimit, attachSubscription, getActiveSubscription, getEffectiveFeatures, planTypeFilter, requireAppPermission };
+module.exports = { checkFeature, checkInterestLimit, attachSubscription, getActiveSubscription, getEffectiveFeatures, freePlanGrantsAllSubCommunities, planTypeFilter, requireAppPermission };

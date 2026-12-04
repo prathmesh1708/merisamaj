@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Outlet, useLocation, useNavigate, NavLink } from 'react-router-dom';
+import { Outlet, useLocation, useNavigate, NavLink, Navigate } from 'react-router-dom';
 import { BottomNav } from './BottomNav';
 import { SideNav } from './SideNav';
 import { PostUploadBanner } from '../common/PostUploadBanner';
@@ -16,6 +16,7 @@ import { ApprovalRequiredModal } from '../common/ApprovalRequiredModal';
 import { isMemberApproved } from '../../utils/approvalUtils';
 import { useNotifications } from '../../context/NotificationContext';
 import { useReferralProgramActive } from '../../hooks/useReferralProgram';
+import { blockedModuleForPath } from '../../utils/moduleAccess';
 
 const hiddenPaths = ['/member/events', '/member/groups', '/member/notifications', '/member/splash', '/member/login', '/member/setup-profile', '/member/select-community', '/member/verify-otp', '/member/chat/room', '/member/chat/call'];
 const sideNavHiddenPaths = ['/member/events', '/member/groups', '/member/notifications', '/member/splash', '/member/login', '/member/setup-profile', '/member/select-community', '/member/verify-otp'];
@@ -116,6 +117,9 @@ export const MemberLayout = () => {
     '/member/referral': 'referralEnabled', '/member/professional': 'directoryEnabled',
     '/member/leadership': 'leadershipEnabled'
   };
+  // A switched-off module's page is hidden from the menus, but it could still be reached
+  // with the Back button or an old/shared link — send the member Home instead.
+  const blockedModule = activeUser ? blockedModuleForPath(location.pathname, moduleSettings, referralProgramActive) : null;
   const visibleMenuItems = menuItems.filter(item =>
     (!menuModuleByPath[item.path] || moduleSettings[menuModuleByPath[item.path]] !== false) &&
     (item.path !== '/member/referral' || referralProgramActive !== false)); // Admin's program ON/OFF
@@ -128,7 +132,9 @@ export const MemberLayout = () => {
         className={`flex-1 w-full min-w-0 h-full overflow-y-auto ${shouldHideBottomNav || isFullHeightRoute ? 'pb-0' : 'pb-20'} md:pb-0 ${shouldHideSideNav ? '' : 'md:ml-[260px]'}`}
       >
         {/* pb-20 accounts for floating bottom nav with margin */}
-        <Outlet />
+        {blockedModule
+          ? <Navigate to="/member/home" replace state={{ moduleOff: blockedModule }} />
+          : <Outlet />}
       </div>
       <BottomNav isVisible={isBottomNavVisible} />
       {/* Post / story uploads continue in the background; the feed shows this inline instead */}

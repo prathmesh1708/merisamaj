@@ -509,7 +509,10 @@ View plans?`)) navigate('/member/matrimonial/subscription');
         ) : (
         <SectionCard title="Basic Details" icon={Users}>
           <div className="grid grid-cols-2 gap-x-4">
-            <InfoRow label="Height"        value={profile.personal?.height ? `${profile.personal.height} cm` : null} />
+            {/* Age from the date of birth the member entered (never Aadhaar's); the date itself stays private */}
+            <InfoRow label="Age"           value={age ? `${age} yrs` : null} />
+            {/* Some members typed feet (5.8), others centimetres (175) */}
+            <InfoRow label="Height"        value={profile.personal?.height ? `${profile.personal.height} ${Number(profile.personal.height) < 10 ? 'ft' : 'cm'}` : null} />
             <InfoRow label="Weight"        value={profile.personal?.weight ? `${profile.personal.weight} kg` : null} />
             <InfoRow label="Marital Status"value={profile.personal?.maritalStatus} />
             <InfoRow label="Mother Tongue" value={profile.personal?.motherTongue} />
@@ -573,6 +576,27 @@ View plans?`)) navigate('/member/matrimonial/subscription');
                     <p className="text-[11px] text-slate-400 font-semibold mb-0.5 uppercase tracking-wide">Expectations</p>
                     <p className="text-[12.5px] text-slate-700 font-semibold leading-relaxed">{profile.about.partnerExpectations}</p>
                   </div>
+                )}
+              </SectionCard>
+            )}
+
+            {/* Sent only after an accepted interest: name, gender, district + state */}
+            {'aadhaarDetails' in profile && (
+              <SectionCard title="Aadhaar Verified Details" icon={ShieldCheck}>
+                {profile.aadhaarDetails ? (
+                  <>
+                    <div className="grid grid-cols-2 gap-x-4">
+                      <InfoRow label="Aadhaar Verified Name" value={profile.aadhaarDetails.verifiedName} />
+                      <InfoRow label="Gender" value={profile.aadhaarDetails.gender || 'Not available'} />
+                      <InfoRow label="Address" value={profile.aadhaarDetails.location || 'Not available'} />
+                    </div>
+                    <p className="mt-1 text-[10.5px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-100 rounded-xl px-3 py-2 flex items-start gap-1.5">
+                      <ShieldCheck size={12} className="shrink-0 mt-[1px]" />
+                      Verified with Aadhaar OTP (UIDAI). Only district and state of the address are shown.
+                    </p>
+                  </>
+                ) : (
+                  <p className="text-[12px] font-semibold text-slate-500">This member hasn't verified Aadhaar yet.</p>
                 )}
               </SectionCard>
             )}

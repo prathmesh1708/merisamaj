@@ -49,10 +49,13 @@ const TypingIndicator = () => (
 // ─── Message Status (WhatsApp ticks) ──────────────────────────────────────────
 //  🕓 sending · ✓ sent (friend offline) · ✓✓ grey delivered (friend's app online) · ✓✓ blue seen
 const idOf = (v) => (v?.userId?._id || v?.userId || v?._id || v)?.toString();
+// false = no blue "seen" ticks (matrimonial chats on plans without read receipts)
+const SeenTicksContext = React.createContext(true);
 const MessageStatusIcon = ({ status, seenBy, deliveredTo, myId }) => {
+  const showSeen = React.useContext(SeenTicksContext);
   if (status === 'failed')  return <span className="text-red-400 text-[10px] font-bold">Failed</span>;
   if (status === 'sending') return <Clock size={12} className="opacity-70" />;
-  const seenByOther = Array.isArray(seenBy) && seenBy.some(s => idOf(s) && idOf(s) !== myId);
+  const seenByOther = showSeen && Array.isArray(seenBy) && seenBy.some(s => idOf(s) && idOf(s) !== myId);
   if (seenByOther) return <CheckCheck size={14} className="text-[#53bdeb]" />;
   const deliveredToOther = Array.isArray(deliveredTo) && deliveredTo.some(d => idOf(d) && idOf(d) !== myId);
   if (deliveredToOther) return <CheckCheck size={14} className="opacity-80" />;
@@ -110,7 +113,7 @@ const ChatRoomPage = ({ chatType = 'member', openByUserId = false }) => {
     } else if (window.history.length > 1) {
       navigate(-1);
     } else {
-      navigate('/member/social', { state: { tab: 'chat' } });
+      navigate(chatType === 'matrimonial' ? '/member/matrimonial' : '/member/social', { state: { tab: 'chat' } });
     }
   };
 
@@ -143,6 +146,7 @@ const ChatRoomPage = ({ chatType = 'member', openByUserId = false }) => {
   const {
     messages, loading, sending, error, hasMore, typingUsers,
     otherUser: hookOtherUser,
+    matrimonial: matrimonialInfo,
     isConnected, isUserOnline,
     loadOlderMessages, sendMessage, editMessage, deleteMessage, clearChat, deleteConversation,
     startTyping, stopTyping, markSeen
@@ -397,6 +401,17 @@ const ChatRoomPage = ({ chatType = 'member', openByUserId = false }) => {
   const chatName   = other?.name || 'Chat';
   const chatAvatar = other?.avatar;
   const initials   = chatName.split(' ').map(n => n[0]).join('').substring(0, 2).toUpperCase();
+
+  // Matrimonial chats (since 2026-12-04 they use this screen): the name opens the
+  // matrimonial profile, blue ticks follow the plan, archived chats are read-only
+  const isMatrimonial = chatType === 'matrimonial' || Boolean(matrimonialInfo);
+  const showSeenTicks = !isMatrimonial || matrimonialInfo?.readReceipts !== false;
+  const isReadOnly    = Boolean(matrimonialInfo?.isReadOnly);
+  const chatHome      = isMatrimonial ? '/member/matrimonial' : '/member/social';
+  const openContact = () => {
+    if (!isMatrimonial) { setShowContactProfile(true); return; }
+    if (matrimonialInfo?.partnerProfileId) navigate(`/member/matrimonial/${matrimonialInfo.partnerProfileId}`);
+  };
 
   // ── Filtered Messages ─────────────────────────────────────────────────────
   const filteredMessages = isSearchOpen && searchQuery.trim()
@@ -784,7 +799,7 @@ const ChatRoomPage = ({ chatType = 'member', openByUserId = false }) => {
           isMuted={false}
           onToggleMute={() => setShowMuteDialog(true)}
           onClearChat={async () => { await clearChat(); }}
-          onDeleteChat={async () => { await deleteConversation(); navigate('/member/social', { state: { tab: 'chat' } }); }}
+          onDeleteChat={async () => { await deleteConversation(); navigate(chatHome, { state: { tab: 'chat' } }); }}
           onOpenSearch={() => setIsSearchOpen(true)}
           onOpenWallpaper={() => setShowWallpaperDialog(true)}
           onImageClick={(url, caption) => setLightboxMedia({ url, caption })}
@@ -867,7 +882,7 @@ const ChatRoomPage = ({ chatType = 'member', openByUserId = false }) => {
               <ArrowLeft size={18} strokeWidth={2.5} />
             </button>
             <div 
-              onClick={() => setShowContactProfile(true)}
+              onClick={openContact}
               className="flex items-center gap-2 cursor-pointer flex-1 min-w-0 hover:bg-purple-50/40 px-1 py-0.5 rounded-2xl transition-colors"
             >
               <div className="relative shrink-0">
@@ -903,9 +918,9 @@ const ChatRoomPage = ({ chatType = 'member', openByUserId = false }) => {
                   <div className="absolute top-10 right-0 bg-white text-slate-800 rounded-3xl shadow-2xl py-2 w-[220px] z-50 border border-slate-200/80 overflow-hidden animate-scale-in text-left">
                     {!showMoreMenu ? (
                       <>
-                        <button onClick={(e) => { e.stopPropagation(); setShowContactProfile(true); setShowMenu(false); }}
+                        <button onClick={(e) => { e.stopPropagation(); openContact(); setShowMenu(false); }}
                           className="w-full text-left px-4 py-2.5 text-[13px] font-extrabold text-slate-700 hover:bg-purple-50/50 transition-colors">
-                          View Contact Info
+                          {isMatrimonial ? 'View Matrimonial Profile' : 'View Contact Info'}
                         </button>
                         <button onClick={(e) => { e.stopPropagation(); setIsSearchOpen(true); setShowMenu(false); }}
                           className="w-full text-left px-4 py-2.5 text-[13px] font-extrabold text-slate-700 hover:bg-purple-50/50 transition-colors">
@@ -940,7 +955,7 @@ const ChatRoomPage = ({ chatType = 'member', openByUserId = false }) => {
                           className="w-full text-left px-4 py-2.5 text-[13px] font-extrabold text-rose-600 hover:bg-rose-50/50 transition-colors">
                           Clear Chat
                         </button>
-                        <button onClick={(e) => { e.stopPropagation(); setShowMenu(false); showConfirm('Delete this conversation?', async () => { await deleteConversation(); navigate('/member/social', { state: { tab: 'chat' } }); }); }}
+                        <button onClick={(e) => { e.stopPropagation(); setShowMenu(false); showConfirm('Delete this conversation?', async () => { await deleteConversation(); navigate(chatHome, { state: { tab: 'chat' } }); }); }}
                           className="w-full text-left px-4 py-2.5 text-[13px] font-extrabold text-rose-600 hover:bg-rose-50/50 transition-colors border-t border-slate-100">
                           Delete Conversation
                         </button>
@@ -987,6 +1002,7 @@ const ChatRoomPage = ({ chatType = 'member', openByUserId = false }) => {
         </div>
       )}
 
+      <SeenTicksContext.Provider value={showSeenTicks}>
       {/* ── MESSAGES CONTAINER ── */}
       <div
         ref={listRef}
@@ -1533,8 +1549,17 @@ const ChatRoomPage = ({ chatType = 'member', openByUserId = false }) => {
         <div ref={messagesEndRef} />
       </div>
 
+      </SeenTicksContext.Provider>
+
+      {/* Archived matrimonial chat (after marriage confirmation): read-only */}
+      {isReadOnly && (
+        <div className="bg-slate-100 border-t border-slate-200 px-4 py-4 text-center shrink-0 z-20" style={{ paddingBottom: 'calc(var(--spacing-safe-bottom) + 12px)' }}>
+          <p className="text-[13px] font-bold text-slate-500">This conversation has been archived after marriage confirmation.</p>
+        </div>
+      )}
+
       {/* ── INPUT AREA (WhatsApp Layout) ── */}
-      <div className="bg-white/90 backdrop-blur-xl border-t border-purple-100/40 px-3 pt-2 flex flex-col gap-1.5 z-20 shrink-0 select-none shadow-[0_-2px_12px_rgba(124,58,237,0.03)]" style={{ paddingBottom: 'calc(var(--spacing-safe-bottom) + 8px)', paddingRight: 'max(0.75rem, env(safe-area-inset-right))' }} onClick={e => e.stopPropagation()}>
+      <div className={`bg-white/90 backdrop-blur-xl border-t border-purple-100/40 px-3 pt-2 ${isReadOnly ? 'hidden' : 'flex'} flex-col gap-1.5 z-20 shrink-0 select-none shadow-[0_-2px_12px_rgba(124,58,237,0.03)]`} style={{ paddingBottom: 'calc(var(--spacing-safe-bottom) + 8px)', paddingRight: 'max(0.75rem, env(safe-area-inset-right))' }} onClick={e => e.stopPropagation()}>
 
         {/* Editing message preview banner */}
         {editingMessage && (

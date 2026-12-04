@@ -282,6 +282,7 @@ const PlanModal = ({ plan, planType, onClose, onSaved }) => {
               { key: 'communityFilter', label: 'Community & Sub-community Filter' },
               { key: 'allSubCommunitiesAccess', label: 'All Sub-Communities Access' },
               { key: 'viewProfilePhotos', label: 'View Profile Photos' },
+              { key: 'readReceipts', label: 'Read Receipts (blue ticks in chat)' },
             ].map(({ key, label }) => (
               <label key={key} className="flex items-center gap-2 cursor-pointer">
                 <div onClick={() => setFeature(key, !form.features[key])}
@@ -529,6 +530,7 @@ export const SubscriptionPlans = ({ data }) => {
               {plan.features?.crossCommunityVisibility && <p>• Sees other-community profiles</p>}
               {plan.features?.communityFilter && <p>• Community & sub-community filter</p>}
               {plan.features?.allSubCommunitiesAccess && <p>• All sub-communities access</p>}
+              {plan.features?.readReceipts && <p>• Read receipts (blue ticks)</p>}
               {(plan.features?.superInterestsPerMonth === -1 || plan.features?.superInterestsPerMonth > 0) && (
                 <p>• {limitText(plan.features.superInterestsPerMonth, plan.features?.superInterestPeriod || 'month', 'Super Interests')}</p>
               )}

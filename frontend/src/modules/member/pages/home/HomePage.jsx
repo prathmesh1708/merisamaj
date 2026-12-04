@@ -707,6 +707,10 @@ const HomePage = () => {
       {/* Spacer */}
       <div className="h-4" />
 
+      {/* Everything between the banner and Core Members. Each section renders nothing
+          when it has nothing to show, so when ALL are off (e.g. modules switched off for
+          the community) this box is empty and the divider after it hides itself. */}
+      <div className="home-mid-sections">
       <VerificationPrompt user={{ ...(currentUser || {}), ...(effectiveUser || {}) }} navigate={navigate} />
 
       {/* ─── APPROVAL PENDING NOTICE BANNER (Visible ONLY when not approved) ─── */}
@@ -1197,15 +1201,14 @@ const HomePage = () => {
       {/* ─── END CENSUS DASHBOARD BANNER ─── */}
 
       {/* ─── BENTO GRID (QUICK ACTIONS) ─── */}
+      {/* Nothing at all (no heading, no empty grid, no margin) when every feature is switched off */}
+      {mergedFeatures.length > 0 && (
       <div className="px-3 mt-6 relative z-10">
-        {/* No heading when every feature is switched off for this community (no "0 FEATURES") */}
-        {mergedFeatures.length > 0 && (
         <div className="flex items-center justify-between mb-4 px-0.5">
           <h3 className="text-[13px] font-black text-text-secondary tracking-widest uppercase">Exclusive Features</h3>
           <div className="h-[1.5px] flex-1 mx-3 rounded-full" style={{ background: 'linear-gradient(90deg, rgba(124,58,237,0.15), transparent)' }} />
           <span className="text-[10px] font-bold tracking-wider" style={{ color: 'rgba(124,58,237,0.5)' }}>{mergedFeatures.length} {mergedFeatures.length === 1 ? 'FEATURE' : 'FEATURES'}</span>
         </div>
-        )}
         <div className="grid grid-cols-2 gap-3.5">
           {mergedFeatures.map((action, idx) => {
             const moduleKey = getFeatureModuleKey(action);
@@ -1295,9 +1298,14 @@ const HomePage = () => {
           })}
         </div>
       </div>
+      )}
 
-      {/* ─── SECTION DIVIDER ─── */}
-      <div className="mx-3 mt-8 mb-6 h-[1px] bg-gradient-to-r from-transparent via-purple-200/40 to-transparent" />
+      {/* ─── SECTION DIVIDER ─── (only between Features and Success Stories; the divider
+          before Core Members below already separates everything else — two in a row
+          left a big empty gap when a community has its modules switched off) */}
+      {mergedFeatures.length > 0 && displaySuccessStories.length > 0 && (
+        <div className="mx-3 mt-8 mb-6 h-[1px] bg-gradient-to-r from-transparent via-purple-200/40 to-transparent" />
+      )}
         </>
       )}
 
@@ -1373,8 +1381,10 @@ const HomePage = () => {
       </div>
 
       )}
-      {/* ─── SECTION DIVIDER ─── */}
-      <div className="mx-3 mt-6 mb-6 h-[1px] bg-gradient-to-r from-transparent via-purple-200/40 to-transparent" />
+      </div>
+      {/* ─── SECTION DIVIDER ─── (hidden when nothing is shown above it, so Core
+          Members sits right under the banner instead of after an empty gap) */}
+      <div className="mx-3 mt-6 mb-6 h-[1px] bg-gradient-to-r from-transparent via-purple-200/40 to-transparent [.home-mid-sections:empty+&]:hidden" />
 
       {/* ─── YOUR LEADERS (Samaj Netrutva) ─── */}
       {/* Shows every Community Head / Local Head group the admin toggled "Yes" for

@@ -329,7 +329,7 @@ const chatPushContent = ({ senderName, preview, groupName, conversationId, ackCo
   message: groupName ? `${senderName || 'Someone'}: ${preview || 'New message'}` : (preview || 'Sent you a message'),
   tag:     `chat-${conversationId}`,
   // Community/group chat conversation whose messages get the "delivered" tick when
-  // this push reaches the phone (matrimonial chat has its own receipts)
+  // this push reaches the phone (matrimonial chats too, since 2026-12-04)
   ackConversationId
 });
 
@@ -351,7 +351,7 @@ const chatMessagePreview = (type, text) => {
 const pushChatMessage = ({ userId, senderName, preview, groupName, groupId, conversationId, module = 'chat' }) => {
   const content = chatPushContent({
     senderName, preview, groupName, conversationId,
-    ackConversationId: module === 'matrimonial' ? undefined : conversationId
+    ackConversationId: conversationId
   });
   let actionUrl = `/member/chat/${conversationId}`;
   if (groupId) actionUrl = `/member/groups/${groupId}`;
@@ -367,7 +367,7 @@ const pushChatMessage = ({ userId, senderName, preview, groupName, groupId, conv
 
 const notifyNewMessage = (receiverId, senderName, conversationId, module = 'matrimonial', preview = null) =>
   createNotification({
-    push:          chatPushContent({ senderName, preview, conversationId, ackConversationId: module === 'matrimonial' ? undefined : conversationId }),
+    push:          chatPushContent({ senderName, preview, conversationId, ackConversationId: conversationId }),
     userId:        receiverId,
     module,
     type:          'chat_new_message',

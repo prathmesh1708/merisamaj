@@ -15,7 +15,8 @@ const UserSubscription = require('../models/UserSubscription');
  *     visibility is "all_members" / "public". Community-specific exposure
  *     switches do not override this subscriber entitlement.
  *   - Other sub-communities of the viewer's own community: allowed by the member's
- *     active matrimonial subscription with allSubCommunitiesAccess.
+ *     active matrimonial subscription with allSubCommunitiesAccess, or for everyone
+ *     when the admin switched that feature on in the Free plan.
  */
 const idOf = (v) => (v ? String(v._id || v) : null);
 
@@ -38,10 +39,15 @@ const canSeeSiblingSubCommunities = async (viewer, reqCommunityId) => {
 const eligibleSiblingProfileUserIds = async (ids, targetSubCommunity = '') => {
   if (!ids.length) return [];
   const now = new Date();
-  const activePlans = await UserSubscription.find({
-    userId: { $in: ids }, planType: { $ne: 'app' }, status: { $in: ['active', 'grace'] }, endDate: { $gte: now },
-    'featuresSnapshot.allSubCommunitiesAccess': true
-  }).distinct('userId');
+  // Owners whose plan includes "All Sub-Communities Access": everyone when the admin
+  // switched it on in the Free plan, else those with a live paid plan that includes it.
+  const { freePlanGrantsAllSubCommunities } = require('../middleware/subscriptionMiddleware');
+  const activePlans = await freePlanGrantsAllSubCommunities()
+    ? ids
+    : await UserSubscription.find({
+      userId: { $in: ids }, planType: { $ne: 'app' }, status: { $in: ['active', 'grace'] }, endDate: { $gte: now },
+      'featuresSnapshot.allSubCommunitiesAccess': true
+    }).distinct('userId');
   if (!activePlans.length) return [];
   const targetSub = String(targetSubCommunity || '').trim();
   const escapeRegex = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');

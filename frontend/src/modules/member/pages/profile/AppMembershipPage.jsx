@@ -11,7 +11,7 @@ const formatDate = (d) => (d ? new Date(d).toLocaleDateString('en-IN', { day: 'n
 
 const STATE_LABEL = {
   active: 'Active', grace: 'Active', cancelled: 'Cancelled', expired: 'Expired',
-  upcoming: 'Upcoming', payment_pending: 'Payment pending', payment_failed: 'Payment failed'
+  upcoming: 'Upcoming', payment_pending: 'Payment pending', payment_failed: 'Payment failed', refunded: 'Refunded'
 };
 
 const AppMembershipPage = () => {

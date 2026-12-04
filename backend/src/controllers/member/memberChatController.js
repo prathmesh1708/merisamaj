@@ -19,6 +19,7 @@ const { isOnline } = require('../../services/chatSocketService');
 const { getIO } = require('../../services/socketRegistry');
 
 const getSocketIO = (req) => req?.app?.get('io') || getIO();
+const { isMatrimonial, matrimonialReadBlock, matrimonialSendBlock, canSeeReadReceipts } = require('../../services/matrimonialChatGuard');
 
 
 // ─── Open or Find Conversation ────────────────────────────────────────────────
@@ -128,16 +129,39 @@ exports.getMessages = async (req, res) => {
     const { page = 1, limit = 50 } = req.query;
     const userId = req.user._id;
 
-    // Verify participant and populate latest user profiles
-    const conv = await Conversation.findOne({
+    // Verify participant. Matrimonial chats open in this screen too (since 2026-12-04),
+    // under the matrimonial rules: chat plan + accepted interest.
+    const found = await Conversation.findOne({
       _id: conversationId,
       participants: userId,
-      type: 'member',
+      type: { $in: ['member', 'matrimonial'] },
       isDeleted: false
-    }).populate('participants', 'name avatar role communityId about bio phone');
+    }).select('type').lean();
+    if (!found) return res.status(403).json({ status: 'error', message: 'Access denied.' });
+    const matrimonial = isMatrimonial(found);
+    // Matrimonial partners get name and photo only: contact details follow the
+    // matrimonial profile's own rules (plan contact access, contact sharing)
+    const conv = await Conversation.findById(conversationId)
+      .populate('participants', matrimonial ? 'name avatar' : 'name avatar role communityId about bio phone');
     if (!conv) return res.status(403).json({ status: 'error', message: 'Access denied.' });
+    const block = await matrimonialReadBlock(conv, userId);
+    if (block) return res.status(block.status).json({ status: 'error', ...block });
 
     const otherParticipant = conv?.participants?.find(p => p._id.toString() !== userId.toString());
+    // Matrimonial extras for the chat screen: the partner's matrimonial profile (header
+    // link), blue ticks only on plans with read receipts, archived after marriage
+    let matrimonialInfo = null;
+    if (matrimonial) {
+      const MatrimonialProfile = require('../../models/MatrimonialProfile');
+      const partnerProfile = otherParticipant
+        ? await MatrimonialProfile.findOne({ userId: otherParticipant._id, isDeleted: false }).select('_id').lean()
+        : null;
+      matrimonialInfo = {
+        partnerProfileId: partnerProfile?._id || null,
+        readReceipts: await canSeeReadReceipts(conv, userId),
+        isReadOnly: !!conv.isReadOnly
+      };
+    }
 
     // Opening the chat marks it seen. Background catch-up fetches pass
     // ?markSeen=false so they don't turn the sender's ticks blue.
@@ -170,8 +194,9 @@ exports.getMessages = async (req, res) => {
         total, 
         page: Number(page),
         otherUser: otherParticipant || null,
-        conversation: conv
-      } 
+        conversation: conv,
+        matrimonial: matrimonialInfo
+      }
     });
   } catch (err) {
     res.status(500).json({ status: 'error', message: err.message });
@@ -188,10 +213,14 @@ exports.sendMessage = async (req, res) => {
     const conv = await Conversation.findOne({
       _id: conversationId,
       participants: userId,
-      type: 'member',
+      type: { $in: ['member', 'matrimonial'] },
       isDeleted: false
     });
     if (!conv) return res.status(403).json({ status: 'error', message: 'Access denied.' });
+    // Matrimonial: chat plan, accepted interest, not archived, within the message limit
+    const sendBlock = await matrimonialSendBlock(conv, userId);
+    if (sendBlock) return res.status(sendBlock.status).json({ status: 'error', ...sendBlock });
+    const chatModule = isMatrimonial(conv) ? 'matrimonial' : 'chat';
 
     let mediaUrl = null, mediaPublicId = null, msgType = type;
     if (req.file) {
@@ -266,9 +295,9 @@ exports.sendMessage = async (req, res) => {
     const preview = chatMessagePreview(msgType, message);
     for (const pid of otherParticipants) {
       if (isOnline(pid.toString())) {
-        pushChatMessage({ userId: pid, senderName: req.user.name, preview, conversationId });
+        pushChatMessage({ userId: pid, senderName: req.user.name, preview, conversationId, module: chatModule });
       } else {
-        notifyNewMessage(pid, req.user.name, conversationId, 'chat', preview);
+        notifyNewMessage(pid, req.user.name, conversationId, chatModule, preview);
       }
     }
 
@@ -367,6 +396,16 @@ exports.editMessage = async (req, res) => {
 
     if (!message || !message.trim()) {
       return res.status(400).json({ status: 'error', message: 'Message content is required.' });
+    }
+
+    // Matrimonial chats: no edits once archived after marriage or without chat access
+    const original = await Message.findById(messageId).select('conversationId').lean();
+    const conv = original ? await Conversation.findById(original.conversationId).select('type isReadOnly referenceId').lean() : null;
+    if (isMatrimonial(conv)) {
+      const block = conv.isReadOnly
+        ? { status: 403, code: 'CONVERSATION_ARCHIVED', message: 'This matrimonial conversation has been archived after marriage confirmation. Messages are read-only.' }
+        : await matrimonialReadBlock(conv, userId);
+      if (block) return res.status(block.status).json({ status: 'error', ...block });
     }
 
     const updatedMsg = await editMessageService(messageId, userId, message.trim());
