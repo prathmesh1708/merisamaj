@@ -6,19 +6,9 @@ import { useData } from '../../context/DataProvider';
 import { Avatar } from '../../components/common/Avatar';
 import { cropImageFile } from '../../../../core/components/ImageCropper';
 import { toDateOnly, formatDateDDMMYYYY } from '../../../../core/utils/dateOnly';
+import { INDIAN_STATES, DISTRICTS_BY_STATE, canonicalStateName, groupCitiesByState } from '../../data/indianDistricts';
 
-const DEFAULT_INDIAN_STATES_AND_CITIES = {
-  'Madhya Pradesh': [],
-  'Rajasthan': [],
-  'Maharashtra': [],
-  'Gujarat': [],
-  'Delhi': [],
-  'Uttar Pradesh': [],
-  'Karnataka': [],
-  'Tamil Nadu': [],
-  'Telangana': [],
-  'Andhra Pradesh': []
-};
+const sameText = (a, b) => String(a || '').trim().toLowerCase() === String(b || '').trim().toLowerCase();
 
 const EditProfilePage = () => {
   const navigate = useNavigate();
@@ -34,7 +24,9 @@ const EditProfilePage = () => {
     subCommunity: currentUser?.subCommunity || '',
     profession: currentUser?.profession || '',
     company: currentUser?.company || '',
-    state: currentUser?.state || '',
+    // Old profiles may have "mp" / a misspelling / a district as the state — show the real state
+    state: canonicalStateName(currentUser?.state),
+    district: currentUser?.district || '',
     city: currentUser?.city || '',
     address: currentUser?.detailedAddress || currentUser?.address || ''
   });
@@ -43,7 +35,8 @@ const EditProfilePage = () => {
   // Gender is chosen once at registration; after that only an admin can change it (server enforces it too)
   const genderLocked = !!currentUser?.gender;
   const [showDatePicker, setShowDatePicker] = useState(false);
-  const [dynamicStatesAndCities, setDynamicStatesAndCities] = useState(DEFAULT_INDIAN_STATES_AND_CITIES);
+  // Registered cities under their real state, each name once: { 'Madhya Pradesh': ['Indore', …] }
+  const [dynamicStatesAndCities, setDynamicStatesAndCities] = useState({});
   const [communities, setCommunities] = useState([]);
   const [subCommunitySuggestions, setSubCommunitySuggestions] = useState([]);
 
@@ -51,14 +44,10 @@ const EditProfilePage = () => {
     const loadCities = async () => {
       try {
         const res = await axiosPublic.get('/auth/cities');
-        if (res.data?.success) {
-          const grouped = {};
-          res.data.data.forEach(city => {
-            const state = city.state || 'Madhya Pradesh';
-            if (!grouped[state]) grouped[state] = [];
-            grouped[state].push(city.name);
-          });
-          setDynamicStatesAndCities(grouped);
+        if (res.data?.success && Array.isArray(res.data.data)) {
+          // Cities saved with "mp", "Madhy Pradesh", … go under "Madhya Pradesh", and a
+          // city saved twice ("Indore" / "indore") is listed once
+          setDynamicStatesAndCities(groupCitiesByState(res.data.data));
         }
       } catch (err) {
         console.error('Failed to load cities:', err);
@@ -122,67 +111,48 @@ const EditProfilePage = () => {
 
   const handleChange = (e) => setFormData({ ...formData, [e.target.name]: e.target.value });
 
-  const handleStateChange = (e) => {
-    const val = e.target.value;
+  // State → District → City / Village (same as registration)
+  const selectState = (value) => {
+    const state = canonicalStateName(value);
     setFormData((prev) => {
-      const allowedCities = dynamicStatesAndCities[val] || [];
-      const isCityValid = allowedCities.includes(prev.city);
+      if (state === prev.state) return prev;
+      const districts = DISTRICTS_BY_STATE[state] || [];
+      const cities = dynamicStatesAndCities[state] || [];
       return {
         ...prev,
-        state: val,
-        city: isCityValid ? prev.city : (allowedCities[0] || '')
+        state,
+        // A district / city of the old state doesn't belong to the new one
+        district: districts.includes(prev.district) ? prev.district : '',
+        city: cities.some(c => sameText(c, prev.city)) ? prev.city : ''
       };
     });
   };
+  const handleStateChange = (e) => selectState(e.target.value);
 
-  const handleSelectState = (stateVal) => {
-    setFormData((prev) => {
-      const allowedCities = dynamicStatesAndCities[stateVal] || [];
-      const isCityValid = allowedCities.includes(prev.city);
-      return {
-        ...prev,
-        state: stateVal,
-        city: isCityValid ? prev.city : (allowedCities[0] || ''),
-      };
-    });
-  };
+  const selectDistrict = (value) => setFormData(prev => ({ ...prev, district: String(value || '').trim() }));
+  const handleDistrictChange = (e) => selectDistrict(e.target.value);
 
-  const handleCityChange = (e) => {
-    const cityVal = e.target.value;
+  const selectCity = (value) => {
+    const city = String(value || '').trim();
     setFormData((prev) => {
-      let stateVal = prev.state;
-      const allowedCities = dynamicStatesAndCities[stateVal] || [];
-      const isCityValid = allowedCities.includes(cityVal);
-      return {
-        ...prev,
-        city: cityVal,
-        state: isCityValid ? stateVal : prev.state
-      };
+      // No state chosen yet: take the state the picked city is registered in
+      if (prev.state) return { ...prev, city };
+      const state = Object.keys(dynamicStatesAndCities).find(st => dynamicStatesAndCities[st].some(c => sameText(c, city)));
+      return { ...prev, city, state: state || prev.state };
     });
   };
+  const handleCityChange = (e) => selectCity(e.target.value);
 
-  const handleSelectCity = (cityVal) => {
-    setFormData((prev) => {
-      let newState = prev.state;
-      const allowedCities = dynamicStatesAndCities[newState] || [];
-      const isCityValid = allowedCities.includes(cityVal);
-      
-      // Auto-detect state if city doesn't match current state
-      if (!isCityValid) {
-        const foundState = Object.keys(dynamicStatesAndCities).find(st => 
-          dynamicStatesAndCities[st].includes(cityVal)
-        );
-        if (foundState) {
-          newState = foundState;
-        }
-      }
-      return {
-        ...prev,
-        city: cityVal,
-        state: newState
-      };
-    });
-  };
+  // Every registered city once (for when no state is chosen)
+  const allCityNames = useMemo(() => {
+    const seen = new Set();
+    return Object.values(dynamicStatesAndCities).flat().filter((c) => {
+      const key = c.toLowerCase();
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    }).sort((a, b) => a.localeCompare(b));
+  }, [dynamicStatesAndCities]);
 
   const handleSelectCommunity = (comm) => {
     setFormData(prev => ({
@@ -491,24 +461,30 @@ const EditProfilePage = () => {
               name="state"
               value={formData.state}
               onChange={handleStateChange}
-              suggestions={Object.keys(dynamicStatesAndCities)}
+              suggestions={INDIAN_STATES}
               placeholder="Search / select state"
-              onSelect={handleSelectState}
+              onSelect={selectState}
             />
             <AutocompleteField
-              label="City"
-              name="city"
-              value={formData.city}
-              onChange={handleCityChange}
-              suggestions={
-                formData.state
-                  ? dynamicStatesAndCities[formData.state] || []
-                  : Object.values(dynamicStatesAndCities).flat()
-              }
-              placeholder={formData.state ? "Search / select city" : "Select state first"}
-              onSelect={handleSelectCity}
+              label="District"
+              name="district"
+              value={formData.district}
+              onChange={handleDistrictChange}
+              suggestions={DISTRICTS_BY_STATE[formData.state] || []}
+              placeholder={formData.state ? 'Search / select district' : 'Select state first'}
+              onSelect={selectDistrict}
             />
           </div>
+
+          <AutocompleteField
+            label="City / Village"
+            name="city"
+            value={formData.city}
+            onChange={handleCityChange}
+            suggestions={formData.state ? dynamicStatesAndCities[formData.state] || [] : allCityNames}
+            placeholder="Search a city, or type your village name"
+            onSelect={selectCity}
+          />
           
           <InputField label="Detailed Address" name="address" value={formData.address} placeholder="Enter your home address" onChange={handleChange} />
         </div>

@@ -423,6 +423,8 @@ const MatrimonialHomePage = () => {
   const [selectedDisability, setSelectedDisability] = useState('Any'); // 'Any' | 'No' | 'Yes' (filtered on the server)
   const [verifiedOnlyFilter, setVerifiedOnlyFilter] = useState(false);
   const [withPhotoOnlyFilter, setWithPhotoOnlyFilter] = useState(false);
+  // Only members who confirmed their Aadhaar with the UIDAI OTP
+  const [aadhaarOnlyFilter, setAadhaarOnlyFilter] = useState(false);
 
   const [isFilterDrawerOpen, setIsFilterDrawerOpen] = useState(false);
 
@@ -637,6 +639,7 @@ const MatrimonialHomePage = () => {
     joined: hasPill('joined') ? '1' : undefined,
     verified: hasPill('verified') || verifiedOnlyFilter ? '1' : undefined,
     withPhoto: withPhotoOnlyFilter ? '1' : undefined,
+    aadhaar: aadhaarOnlyFilter ? '1' : undefined,
     // Other members' age is never sent, so the age range is filtered on the server
     ageMin: ageRange.min > AGE_LIMITS.min ? ageRange.min : undefined,
     ageMax: ageRange.max < AGE_LIMITS.max ? ageRange.max : undefined,
@@ -664,7 +667,7 @@ const MatrimonialHomePage = () => {
   }, [fetchDashboard]);
   const activeFilterCount = [
     selectedMaritalStatus !== 'All', selectedDiet !== 'All', selectedDisability !== 'Any',
-    verifiedOnlyFilter, withPhotoOnlyFilter,
+    verifiedOnlyFilter, withPhotoOnlyFilter, aadhaarOnlyFilter,
     ageRange.min > AGE_LIMITS.min || ageRange.max < AGE_LIMITS.max,
     !seeOwnSub || !seeSiblings || !seeOther || siblingMode === 'selected' || otherMode === 'selected'
   ].filter(Boolean).length;
@@ -1239,6 +1242,8 @@ const MatrimonialHomePage = () => {
                             <div className={`w-12 h-12 rounded-full flex items-center justify-center transition-all ${
                               isAccepted
                                 ? 'bg-emerald-600 text-white shadow-lg shadow-emerald-500/40 ring-2 ring-emerald-300'
+                                : isReceived && receivedPending.isSuper
+                                ? 'bg-gradient-to-br from-amber-400 to-yellow-500 text-amber-950 shadow-lg shadow-amber-500/40 ring-2 ring-amber-200'
                                 : isReceived
                                 ? 'bg-rose-500 text-white shadow-lg shadow-rose-500/40 ring-2 ring-rose-300'
                                 : isSent
@@ -1247,6 +1252,8 @@ const MatrimonialHomePage = () => {
                             }`}>
                               {isAccepted ? (
                                 <CheckCheck size={22} strokeWidth={2.8} />
+                              ) : isReceived && receivedPending.isSuper ? (
+                                <Star size={20} fill="currentColor" />
                               ) : isReceived ? (
                                 <Heart size={20} fill="currentColor" />
                               ) : isSent ? (
@@ -1256,9 +1263,9 @@ const MatrimonialHomePage = () => {
                               )}
                             </div>
                             <span className={`text-[10px] tracking-wide ${
-                              isSentOrAccepted ? 'font-black text-emerald-400' : 'font-bold text-white'
+                              isSentOrAccepted ? 'font-black text-emerald-400' : isReceived && receivedPending.isSuper ? 'font-black text-amber-300' : 'font-bold text-white'
                             }`}>
-                              {isAccepted ? 'Accepted' : isReceived ? 'Accept' : isSent ? 'Sent' : 'Interest'}
+                              {isAccepted ? 'Accepted' : isReceived ? (receivedPending.isSuper ? 'Accept ⭐' : 'Accept') : isSent ? 'Sent' : 'Interest'}
                             </span>
                           </button>
 
@@ -2263,7 +2270,14 @@ const MatrimonialHomePage = () => {
                               <div className="w-12 h-12 rounded-full bg-slate-200 border-2 border-slate-100 flex items-center justify-center text-slate-500 shadow-xs mt-1"><User size={20} /></div>
                             )}
                             <div className="flex-1 min-w-0">
-                              <h4 className="text-[13px] font-black text-slate-850 truncate">{user.name}</h4>
+                              <div className="flex items-center gap-1.5 min-w-0">
+                                <h4 className="text-[13px] font-black text-slate-850 truncate">{user.name}</h4>
+                                {interest.isSuper && (
+                                  <span className="shrink-0 inline-flex items-center gap-0.5 bg-amber-100 text-amber-700 border border-amber-200 text-[9.5px] font-black px-1.5 py-0.5 rounded-full">
+                                    <Star size={9} className="fill-amber-500 text-amber-500" /> Super Interest
+                                  </span>
+                                )}
+                              </div>
                               <p className="text-[11px] font-semibold text-slate-400 mt-0.5 leading-tight flex items-center gap-1.5 flex-wrap">
                                 <span>{user.matrimonialProfile?.age ? `${user.matrimonialProfile.age} Yrs` : ''}</span>
                                 {user.matrimonialProfile?.height && <span>• {user.matrimonialProfile.height}</span>}
@@ -3076,6 +3090,28 @@ const MatrimonialHomePage = () => {
                   </button>
 
                   <button
+                    onClick={() => setAadhaarOnlyFilter(prev => !prev)}
+                    className={`w-full p-3 rounded-xl border flex items-center justify-between transition-all ${
+                      aadhaarOnlyFilter
+                        ? 'bg-blue-50 border-blue-300 text-blue-700 font-bold'
+                        : 'bg-white border-slate-200 text-slate-600 font-semibold hover:bg-slate-50'
+                    }`}
+                  >
+                    <div className="flex items-center gap-2.5 text-left">
+                      <BadgeCheck size={16} className={aadhaarOnlyFilter ? 'text-blue-600' : 'text-slate-400'} />
+                      <span>
+                        <span className="block text-[12px]">Aadhaar Verified Only</span>
+                        <span className="block text-[10px] font-medium text-slate-400">Identity confirmed with Aadhaar OTP</span>
+                      </span>
+                    </div>
+                    <div className={`w-4 h-4 rounded-md border flex items-center justify-center shrink-0 ${
+                      aadhaarOnlyFilter ? 'bg-blue-500 border-blue-500 text-white' : 'border-slate-300'
+                    }`}>
+                      {aadhaarOnlyFilter && <Check size={11} strokeWidth={3} />}
+                    </div>
+                  </button>
+
+                  <button
                     onClick={() => setWithPhotoOnlyFilter(prev => !prev)}
                     className={`w-full p-3 rounded-xl border flex items-center justify-between transition-all ${
                       withPhotoOnlyFilter 
@@ -3149,6 +3185,7 @@ const MatrimonialHomePage = () => {
                   setActivePills([]);
                   setVerifiedOnlyFilter(false);
                   setWithPhotoOnlyFilter(false);
+                  setAadhaarOnlyFilter(false);
                   setSeeOwnSub(true); setSeeSiblings(true); setSiblingMode('all'); setSiblingPick([]);
                   setSeeOther(true); setOtherMode('all'); setOtherPick([]);
                   showToast('Filters reset to default.');

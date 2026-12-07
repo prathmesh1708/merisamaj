@@ -131,7 +131,7 @@ export const CityProfileDrawer = ({ city, isOpen, onClose }) => {
                   </div>
                   <div>
                     <h2 className="text-xl font-black text-white leading-none">{city.name}</h2>
-                    <p className="text-xs text-text-muted mt-1 font-medium">{city.state}, {city.country}</p>
+                    <p className="text-xs text-text-muted mt-1 font-medium">{city.district ? `${city.district}, ` : ''}{city.state}, {city.country}</p>
                     <span className={`inline-block mt-2 px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider border ${
                       city.status === 'Active' 
                         ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20' 

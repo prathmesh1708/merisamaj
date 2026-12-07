@@ -3,6 +3,28 @@ const Community = require('../../models/Community');
 const User = require('../../models/User');
 const Campaign = require('../../models/Campaign');
 const mongoose = require('mongoose');
+const { canonicalState } = require('../../utils/indianStates');
+
+const MAX_IMPORT_ROWS = 2000;
+const escapeRegex = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const exactCI = (s) => new RegExp(`^\\s*${escapeRegex(String(s).trim())}\\s*$`, 'i');
+
+/**
+ * The city this one would duplicate: same name in the same state, and — when a district
+ * is given — in that district or in an old entry without a district. Villages with the
+ * same name in different districts are different places.
+ */
+const findDuplicateCity = async ({ name, state, district, excludeId }) => {
+  const query = { name: exactCI(name), state: exactCI(state) };
+  if (district) query.district = { $in: [exactCI(district), '', null] };
+  if (excludeId) query._id = { $ne: excludeId };
+  return City.findOne(query).select('name district').lean();
+};
+
+const duplicateMessage = (dup, state) => (dup.district
+  ? `${dup.name} is already registered in ${dup.district} district (${state}).`
+  : `${dup.name} is already registered in ${state} without a district — edit that city and set its district instead.`);
+
 
 // @desc    Get all cities with usage statistics
 // @route   GET /api/v1/admin/cities
@@ -49,26 +71,29 @@ exports.getCities = async (req, res) => {
 // @access  Private/Admin
 exports.createCity = async (req, res) => {
   try {
-    const { name, code, state, country, isActive } = req.body;
+    const { code, country, isActive } = req.body;
+    const name = String(req.body.name || '').trim();
+    // "mp" / "Madhy Pradesh" → "Madhya Pradesh", so one state isn't listed several times
+    const state = canonicalState(req.body.state) || 'Madhya Pradesh';
+    const district = String(req.body.district || '').trim();
 
     if (!name) {
       return res.status(400).json({ status: 'fail', message: 'City name is required' });
     }
+    if (name.length > 100 || district.length > 100) {
+      return res.status(400).json({ status: 'fail', message: 'Name is too long' });
+    }
 
-    // Check for duplicates (case insensitive name + state)
-    const existingCity = await City.findOne({ 
-      name: new RegExp(`^${name}$`, 'i'),
-      state: new RegExp(`^${state || 'Madhya Pradesh'}$`, 'i')
-    });
-
-    if (existingCity) {
-      return res.status(400).json({ status: 'fail', message: 'This city already exists for this state.' });
+    const duplicate = await findDuplicateCity({ name, state, district });
+    if (duplicate) {
+      return res.status(400).json({ status: 'fail', message: duplicateMessage(duplicate, state) });
     }
 
     const city = await City.create({
       name,
       code,
-      state: state || 'Madhya Pradesh',
+      state,
+      district,
       country: country || 'India',
       isActive: isActive !== undefined ? isActive : true,
       createdBy: req.user.id
@@ -89,28 +114,35 @@ exports.createCity = async (req, res) => {
 // @access  Private/Admin
 exports.updateCity = async (req, res) => {
   try {
-    const { name, code, state, country, isActive } = req.body;
+    const { code, country, isActive } = req.body;
+    const name = req.body.name !== undefined ? String(req.body.name || '').trim() : undefined;
+    const state = req.body.state !== undefined ? canonicalState(req.body.state) : undefined;
+    const district = req.body.district !== undefined ? String(req.body.district || '').trim() : undefined;
 
     const city = await City.findById(req.params.id);
     if (!city) {
       return res.status(404).json({ status: 'fail', message: 'City not found' });
     }
+    if ((name && name.length > 100) || (district && district.length > 100)) {
+      return res.status(400).json({ status: 'fail', message: 'Name is too long' });
+    }
 
-    // Check duplicate if name/state changed
-    if (name && (name !== city.name || state !== city.state)) {
-       const existingCity = await City.findOne({ 
-        name: new RegExp(`^${name}$`, 'i'),
-        state: new RegExp(`^${state || city.state}$`, 'i'),
-        _id: { $ne: city._id }
-      });
-      if (existingCity) {
-        return res.status(400).json({ status: 'fail', message: 'Another city with this name already exists in this state.' });
+    const nextName = name || city.name;
+    const nextState = state || city.state;
+    const nextDistrict = district !== undefined ? district : (city.district || '');
+
+    // Check duplicate if name / state / district changed
+    if (nextName !== city.name || nextState !== city.state || nextDistrict !== (city.district || '')) {
+      const duplicate = await findDuplicateCity({ name: nextName, state: nextState, district: nextDistrict, excludeId: city._id });
+      if (duplicate) {
+        return res.status(400).json({ status: 'fail', message: duplicateMessage(duplicate, nextState) });
       }
     }
 
     if (name) city.name = name;
     if (code !== undefined) city.code = code;
     if (state) city.state = state;
+    if (district !== undefined) city.district = district;
     if (country) city.country = country;
     if (isActive !== undefined) city.isActive = isActive;
 
@@ -129,11 +161,8 @@ exports.updateCity = async (req, res) => {
 // @desc    Import cities in bulk (rows from the admin's CSV file)
 //          A row whose name + state already exists updates that city's code /
 //          country / status (only the cells that are filled); other rows add new cities.
-// @route   POST /api/v1/admin/cities/import   body: { rows: [{ name, code, state, country, status }] }
+// @route   POST /api/v1/admin/cities/import   body: { rows: [{ name, code, district, state, country, status }] }
 // @access  Private/Admin
-const MAX_IMPORT_ROWS = 2000;
-const escapeRegex = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-const exactCI = (s) => new RegExp(`^\\s*${escapeRegex(String(s).trim())}\\s*$`, 'i');
 const parseStatus = (value) => {
   const v = String(value ?? '').trim().toLowerCase();
   if (!v) return undefined;
@@ -159,37 +188,38 @@ exports.importCities = async (req, res) => {
       const row = rows[i] || {};
       const line = Number(row.line) || i + 2; // +2: header is line 1
       const name = String(row.name ?? '').trim();
-      const state = String(row.state ?? '').trim();
+      const state = canonicalState(row.state ?? '');
+      const district = String(row.district ?? '').trim();
       const code = String(row.code ?? '').trim().toUpperCase();
       const country = String(row.country ?? '').trim();
       const isActive = parseStatus(row.status);
 
       if (!name) { result.skipped.push({ line, reason: 'City name is empty' }); continue; }
-      if (name.length > 100 || state.length > 100 || code.length > 20 || country.length > 60) {
+      if (name.length > 100 || state.length > 100 || district.length > 100 || code.length > 20 || country.length > 60) {
         result.skipped.push({ line, name, reason: 'A value is too long' });
         continue;
       }
-      const key = `${name.toLowerCase()}|${state.toLowerCase()}`;
+      const key = `${name.toLowerCase()}|${district.toLowerCase()}|${state.toLowerCase()}`;
       if (seen.has(key)) { result.skipped.push({ line, name, reason: 'Repeated in this file' }); continue; }
       seen.add(key);
 
-      // Match by name + state; a row without a state matches by name alone (only if unique)
-      let existing = null;
-      if (state) {
-        existing = await City.findOne({ name: exactCI(name), state: exactCI(state) });
-      } else {
-        const byName = await City.find({ name: exactCI(name) }).limit(2);
-        if (byName.length > 1) {
-          result.skipped.push({ line, name, reason: 'Several cities have this name — add the State column' });
-          continue;
-        }
-        existing = byName[0] || null;
+      // Match by name + state (+ district: that district, or an old entry without one);
+      // a row without a state matches by name alone. Only a single match is updated.
+      const match = { name: exactCI(name) };
+      if (state) match.state = exactCI(state);
+      if (district) match.district = { $in: [exactCI(district), '', null] };
+      const matches = await City.find(match).limit(2);
+      if (matches.length > 1) {
+        result.skipped.push({ line, name, reason: state ? 'Several cities have this name in this state — add the District column' : 'Several cities have this name — add the State column' });
+        continue;
       }
+      const existing = matches[0] || null;
 
       try {
         if (existing) {
           let changed = false;
           if (code && existing.code !== code) { existing.code = code; changed = true; }
+          if (district && !existing.district) { existing.district = district; changed = true; }
           if (country && existing.country !== country) { existing.country = country; changed = true; }
           if (isActive !== undefined && existing.isActive !== isActive) { existing.isActive = isActive; changed = true; }
           if (changed) { await existing.save(); result.updated += 1; } else { result.unchanged += 1; }
@@ -198,6 +228,7 @@ exports.importCities = async (req, res) => {
             name,
             code: code || undefined,
             state: state || 'Madhya Pradesh',
+            district,
             country: country || 'India',
             isActive: isActive !== undefined ? isActive : true,
             createdBy: req.user.id
@@ -221,6 +252,50 @@ exports.importCities = async (req, res) => {
   } catch (error) {
     console.error('Import Cities Error:', error);
     res.status(500).json({ status: 'error', message: 'Failed to import cities' });
+  }
+};
+
+// @desc    Cities / villages known in a district, for the admin "City / Village" picker:
+//          ones already registered, the district's own name, and the city / village
+//          names members typed during onboarding (with how many members typed each).
+// @route   GET /api/v1/admin/cities/places?state=&district=
+// @access  Private/Admin
+exports.getPlaces = async (req, res) => {
+  try {
+    const state = String(req.query.state || '').trim();
+    const district = String(req.query.district || '').trim();
+    if (!state || !district || state.length > 100 || district.length > 100) {
+      return res.status(400).json({ status: 'fail', message: 'State and district are required' });
+    }
+
+    const places = new Map(); // lower-case name → { name, registered, active, members }
+    const add = (rawName, patch) => {
+      const name = String(rawName || '').trim().replace(/s+/g, ' ');
+      if (!name || name.length > 60) return;
+      const key = name.toLowerCase();
+      const entry = places.get(key) || { name, registered: false, active: false, members: 0 };
+      places.set(key, { ...entry, ...patch, members: entry.members + (patch.members || 0) });
+    };
+
+    const [registered, typedByMembers] = await Promise.all([
+      City.find({ state: exactCI(state), district: exactCI(district) }).select('name isActive').lean(),
+      User.aggregate([
+        { $match: { state: exactCI(state), district: exactCI(district), city: { $type: 'string', $nin: [''] } } },
+        { $group: { _id: { $toLower: { $trim: { input: '$city' } } }, name: { $first: { $trim: { input: '$city' } } }, count: { $sum: 1 } } },
+        { $sort: { count: -1 } },
+        { $limit: 500 }
+      ])
+    ]);
+
+    add(district, {}); // the district headquarters usually has the district's name
+    typedByMembers.forEach(p => add(p.name, { members: p.count }));
+    registered.forEach(c => add(c.name, { registered: true, active: c.isActive !== false, name: c.name }));
+
+    const data = [...places.values()].sort((a, b) => a.name.localeCompare(b.name));
+    res.status(200).json({ status: 'success', count: data.length, data });
+  } catch (error) {
+    console.error('Get City Places Error:', error);
+    res.status(500).json({ status: 'error', message: 'Failed to load cities / villages' });
   }
 };
 

@@ -40,6 +40,7 @@ export const CityManagement = () => {
       const matchesSearch =
         (city.name || '').toLowerCase().includes(q) ||
         (city.code || '').toLowerCase().includes(q) ||
+        (city.district || '').toLowerCase().includes(q) ||
         (city.state || '').toLowerCase().includes(q);
       
       const matchesStatus = filterStatus === 'All' || city.status === filterStatus;

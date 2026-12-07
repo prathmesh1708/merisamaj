@@ -58,13 +58,19 @@ const endCommunityMemberships = async (communityId, session) => {
   // Staff: drop this community; deactivate those left with no community at all
   const staff = await User.find({ ...inCommunity, role: { $in: STAFF_ROLES } })
     .select('communityId assignedCommunityIds').session(session).lean();
+  const Community = model('Community');
   let staffDeactivated = 0;
   for (const s of staff) {
     const remaining = (s.assignedCommunityIds || []).filter(id => String(id) !== String(cid));
     const keepsCommunity = s.communityId && String(s.communityId) !== String(cid);
     const nextCommunity = keepsCommunity ? s.communityId : (remaining[0] || null);
+    // The community NAME goes too: a stale name on the account was enough for old
+    // startup code to recreate the deleted community
+    const nextName = nextCommunity
+      ? ((await Community.findById(nextCommunity).select('name').session(session).lean())?.name || '')
+      : '';
     const update = {
-      $set: { assignedCommunityIds: remaining, communityId: nextCommunity, assignedCommunityId: null },
+      $set: { assignedCommunityIds: remaining, communityId: nextCommunity, assignedCommunityId: null, community: nextName },
       $inc: { sessionVersion: 1 }
     };
     if (!nextCommunity) { update.$set.accountStatus = 'inactive'; staffDeactivated += 1; }

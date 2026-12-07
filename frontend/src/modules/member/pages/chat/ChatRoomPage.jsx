@@ -1559,7 +1559,7 @@ const ChatRoomPage = ({ chatType = 'member', openByUserId = false }) => {
       )}
 
       {/* ── INPUT AREA (WhatsApp Layout) ── */}
-      <div className={`bg-white/90 backdrop-blur-xl border-t border-purple-100/40 px-3 pt-2 ${isReadOnly ? 'hidden' : 'flex'} flex-col gap-1.5 z-20 shrink-0 select-none shadow-[0_-2px_12px_rgba(124,58,237,0.03)]`} style={{ paddingBottom: 'calc(var(--spacing-safe-bottom) + 8px)', paddingRight: 'max(0.75rem, env(safe-area-inset-right))' }} onClick={e => e.stopPropagation()}>
+      <div data-keyboard-ignore className={`bg-white/90 backdrop-blur-xl border-t border-purple-100/40 px-3 pt-2 ${isReadOnly ? 'hidden' : 'flex'} flex-col gap-1.5 z-20 shrink-0 select-none shadow-[0_-2px_12px_rgba(124,58,237,0.03)]`} style={{ paddingBottom: 'calc(var(--spacing-safe-bottom) + 8px)', paddingRight: 'max(0.75rem, env(safe-area-inset-right))' }} onClick={e => e.stopPropagation()}>
 
         {/* Editing message preview banner */}
         {editingMessage && (

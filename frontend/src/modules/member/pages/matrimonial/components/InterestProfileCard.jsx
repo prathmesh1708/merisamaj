@@ -1,5 +1,5 @@
 import React from 'react';
-import { Check, X, MessageCircle, Eye, Undo2, BadgeCheck } from 'lucide-react';
+import { Check, X, MessageCircle, Eye, Undo2, BadgeCheck, Star } from 'lucide-react';
 
 const fmtDate = (d) => (d ? new Date(d).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: '2-digit' }) : '');
 
@@ -39,11 +39,14 @@ export const InterestProfileCard = ({ item, tab, onOpen, onAccept, onDecline, on
   const line3 = [profile.education?.highestQualification, profile.personal?.gotra && `Gotra ${profile.personal.gotra}`]
     .filter(Boolean).join(' · ');
 
+  // Super Interest (plan feature): gold frame, star badge and its own title
+  const isSuper = !!item.isSuper;
+  const kind = isSuper ? 'Super Interest' : 'Interest';
   const status = item.status === 'accepted'
-    ? { title: 'Interest Accepted', date: item.acceptedAt || item.updatedAt }
+    ? { title: `${kind} Accepted`, date: item.acceptedAt || item.updatedAt }
     : tab === 'Received'
-      ? { title: 'Interest Received', date: item.createdAt }
-      : { title: 'Interest Sent', date: item.createdAt };
+      ? { title: `${kind} Received`, date: item.superAt || item.createdAt }
+      : { title: `${kind} Sent`, date: item.superAt || item.createdAt };
 
   const Action = ({ icon: Icon, label, onClick, tone = 'default' }) => (
     <button
@@ -65,7 +68,11 @@ export const InterestProfileCard = ({ item, tab, onOpen, onAccept, onDecline, on
   return (
     <div
       onClick={onOpen}
-      className="relative w-full aspect-[3/4.4] rounded-[28px] overflow-hidden cursor-pointer p-[3px] bg-gradient-to-br from-rose-500 via-orange-400 to-rose-500 shadow-lg shadow-rose-500/20"
+      className={`relative w-full aspect-[3/4.4] rounded-[28px] overflow-hidden cursor-pointer p-[3px] shadow-lg ${
+        isSuper
+          ? 'bg-gradient-to-br from-amber-300 via-yellow-500 to-amber-400 shadow-amber-500/30'
+          : 'bg-gradient-to-br from-rose-500 via-orange-400 to-rose-500 shadow-rose-500/20'
+      }`}
     >
       <div className="relative w-full h-full rounded-[25px] overflow-hidden bg-slate-900">
         {/* Photo (or initials) fills the card */}
@@ -79,9 +86,16 @@ export const InterestProfileCard = ({ item, tab, onOpen, onAccept, onDecline, on
         <div className="absolute inset-0 bg-gradient-to-b from-black/60 via-transparent to-black/90" />
 
         {/* Status line */}
-        <div className="absolute top-0 inset-x-0 p-4">
-          <p className="text-[14px] font-bold text-white">{status.title}</p>
-          {status.date && <p className="text-[11.5px] font-semibold text-white/80">on {fmtDate(status.date)}</p>}
+        <div className="absolute top-0 inset-x-0 p-4 flex items-start justify-between gap-2">
+          <div className="min-w-0">
+            <p className={`text-[14px] font-bold ${isSuper ? 'text-amber-300' : 'text-white'}`}>{status.title}</p>
+            {status.date && <p className="text-[11.5px] font-semibold text-white/80">on {fmtDate(status.date)}</p>}
+          </div>
+          {isSuper && (
+            <span className="shrink-0 inline-flex items-center gap-1 bg-gradient-to-r from-amber-400 to-yellow-500 text-amber-950 text-[11px] font-black px-2.5 py-1 rounded-full shadow-md">
+              <Star size={12} className="fill-amber-950" /> Super
+            </span>
+          )}
         </div>
 
         {/* Details */}

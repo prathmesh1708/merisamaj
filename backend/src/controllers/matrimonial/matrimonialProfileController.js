@@ -468,7 +468,7 @@ exports.searchProfiles = async (req, res) => {
   try {
     // Advanced filters are a plan feature: without it, only the basic filters apply.
     if (req.userFeatures && !req.userFeatures.advancedFilters) {
-      ['heightMin', 'heightMax', 'gotra', 'profession', 'education', 'occupation', 'diet', 'annualIncome', 'verifiedOnly', 'withPhoto']
+      ['heightMin', 'heightMax', 'gotra', 'profession', 'education', 'occupation', 'diet', 'annualIncome', 'verifiedOnly', 'aadhaarOnly', 'withPhoto']
         .forEach(k => { delete req.query[k]; });
     }
     const {
@@ -481,7 +481,7 @@ exports.searchProfiles = async (req, res) => {
       state, city, country,
       diet, annualIncome, disability,
       sort = 'recent',
-      verifiedOnly, withPhoto
+      verifiedOnly, aadhaarOnly, withPhoto
     } = req.query;
 
     if (typeof community === 'string' && community.trim() && req.userFeatures && !req.userFeatures.communityFilter) {
@@ -625,6 +625,12 @@ exports.searchProfiles = async (req, res) => {
       query.verificationStatus = 'verified';
     }
 
+    // ─── Aadhaar Verified Only (UIDAI OTP) ───────────────────────────────────
+    if (aadhaarOnly === 'true' || aadhaarOnly === true) {
+      const aadhaarIds = await User.find({ isAadharVerified: true }).distinct('_id');
+      query.$and = [...(query.$and || []), { userId: { $in: aadhaarIds } }];
+    }
+
     // ─── With Photo Only ─────────────────────────────────────────────────────
     if (withPhoto === 'true' || withPhoto === true) {
       query['photos.0'] = { $exists: true };
@@ -727,21 +733,15 @@ exports.deleteProfile = async (req, res) => {
 };
 
 // ─── Get Available Communities in Matrimonial ────────────────────────────────
+// Only the communities that exist and are active. The community text members typed on
+// their matrimonial profile ("malakar", a deleted community, …) is not a community: the
+// "selected communities" settings and filters match real communities only.
 exports.getAvailableCommunities = async (req, res) => {
   try {
     const Community = require('../../models/Community');
-    const [distinctProfileCommunities, registeredCommunities] = await Promise.all([
-      MatrimonialProfile.distinct('personal.community', { isDeleted: false, status: 'active' }),
-      Community.find({ isActive: true }).select('name').lean()
-    ]);
-
-    const communitySet = new Set();
-    distinctProfileCommunities.filter(Boolean).forEach(c => communitySet.add(c.trim()));
-    registeredCommunities.forEach(c => {
-      if (c.name) communitySet.add(c.name.trim());
-    });
-
-    const list = Array.from(communitySet).sort((a, b) => a.localeCompare(b));
+    const registeredCommunities = await Community.find({ isActive: true }).select('name').lean();
+    const list = [...new Set(registeredCommunities.map(c => String(c.name || '').trim()).filter(Boolean))]
+      .sort((a, b) => a.localeCompare(b));
     res.json({ status: 'success', data: list });
   } catch (err) {
     res.status(500).json({ status: 'error', message: err.message });
@@ -757,27 +757,34 @@ const oppositeGenderOf = async (user) => {
   return g === 'male' ? { 'personal.gender': 'female' } : g === 'female' ? { 'personal.gender': 'male' } : {};
 };
 
+// Active communities only, each counted by the community the member's ACCOUNT is in
+// (what the feed and the "selected communities" settings use) — not the community text
+// typed on the matrimonial profile, which listed misspellings and deleted communities.
 exports.getAvailableCommunitiesWithCounts = async (req, res) => {
   try {
     const genderMatch = await oppositeGenderOf(req.user);
     const Community = require('../../models/Community');
-    const [communityCounts, registeredCommunities] = await Promise.all([
-      MatrimonialProfile.aggregate([
-        { $match: { isDeleted: false, status: 'active', ...genderMatch, 'personal.community': { $nin: [null, ''] } } },
-        { $group: { _id: '$personal.community', count: { $sum: 1 } } }
-      ]),
-      Community.find({ isActive: true }).select('name').lean()
+    const [registeredCommunities, profileUserIds] = await Promise.all([
+      Community.find({ isActive: true }).select('name').lean(),
+      MatrimonialProfile.distinct('userId', { isDeleted: false, status: 'active', ...genderMatch, userId: { $ne: req.user._id } })
     ]);
+    const members = await User.find({ _id: { $in: profileUserIds } }).select('communityId assignedCommunityIds').lean();
 
-    const countMap = new Map();
-    communityCounts.forEach(c => countMap.set(c._id.trim(), c.count));
-    registeredCommunities.forEach(c => {
-      const name = (c.name || '').trim();
-      if (name && !countMap.has(name)) countMap.set(name, 0);
+    const counts = new Map(); // community id → profiles
+    members.forEach((m) => {
+      const ids = new Set([m.communityId, ...(m.assignedCommunityIds || [])].filter(Boolean).map(String));
+      ids.forEach(id => counts.set(id, (counts.get(id) || 0) + 1));
     });
 
-    const list = Array.from(countMap.entries())
-      .map(([name, count]) => ({ id: name.toLowerCase().replace(/\s+/g, '-'), name, count }))
+    const seen = new Set();
+    const list = registeredCommunities
+      .map(c => ({ id: String(c._id), name: String(c.name || '').trim(), count: counts.get(String(c._id)) || 0 }))
+      .filter((c) => {
+        const key = c.name.toLowerCase();
+        if (!c.name || seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      })
       .sort((a, b) => a.name.localeCompare(b.name));
 
     res.json({ status: 'success', data: list });

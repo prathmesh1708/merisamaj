@@ -130,6 +130,7 @@ const MatrimonialSearchPage = () => {
     sortBy:        'matchScore',
     withPhoto:     true,
     verifiedOnly:  false,
+    aadhaarOnly:   false,
   });
 
   const observerRef  = useRef(null);
@@ -358,7 +359,7 @@ const MatrimonialSearchPage = () => {
                 className="col-span-2 flex items-center justify-between gap-3 p-3 rounded-xl border border-amber-200 bg-amber-50 text-left">
                 <span>
                   <span className="block text-[12.5px] font-bold text-amber-900">Advanced filters</span>
-                  <span className="block text-[11px] font-semibold text-amber-700">Diet, With Photo only, Verified only — upgrade to unlock</span>
+                  <span className="block text-[11px] font-semibold text-amber-700">Diet, With Photo only, Verified / Aadhaar verified only — upgrade to unlock</span>
                 </span>
                 <Lock size={16} className="text-amber-600 shrink-0" />
               </button>
@@ -378,6 +379,13 @@ const MatrimonialSearchPage = () => {
               <div onClick={() => setFilters(f => ({ ...f, verifiedOnly: !f.verifiedOnly }))}
                 className={`w-11 h-6 rounded-full transition-all relative cursor-pointer ${filters.verifiedOnly ? 'bg-rose-500' : 'bg-slate-200'}`}>
                 <div className={`w-5 h-5 bg-white rounded-full absolute top-0.5 transition-transform shadow ${filters.verifiedOnly ? 'translate-x-5.5' : 'translate-x-0.5'}`} />
+              </div>
+            </div>
+            <div className="col-span-2 flex items-center justify-between">
+              <span className="text-[12.5px] font-bold text-slate-700">Aadhaar Verified Only</span>
+              <div onClick={() => setFilters(f => ({ ...f, aadhaarOnly: !f.aadhaarOnly }))}
+                className={`w-11 h-6 rounded-full transition-all relative cursor-pointer ${filters.aadhaarOnly ? 'bg-rose-500' : 'bg-slate-200'}`}>
+                <div className={`w-5 h-5 bg-white rounded-full absolute top-0.5 transition-transform shadow ${filters.aadhaarOnly ? 'translate-x-5.5' : 'translate-x-0.5'}`} />
               </div>
             </div>
             </>)}

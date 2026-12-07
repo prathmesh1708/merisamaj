@@ -188,3 +188,83 @@ export const INDIAN_STATES = Object.keys(DISTRICTS_BY_STATE).sort((a, b) => a.lo
 
 /** Districts for a state, ending with 'Other'. Unknown / 'Other' state → just 'Other'. */
 export const getDistrictsForState = (state) => [...(DISTRICTS_BY_STATE[state] || []), 'Other'];
+
+// ── State names typed by hand ("mp", "Madhy Pradesh", a district) → the real state ──
+
+// Common short forms
+const STATE_ALIASES = {
+  mp: 'Madhya Pradesh', up: 'Uttar Pradesh', mh: 'Maharashtra', rj: 'Rajasthan', gj: 'Gujarat',
+  cg: 'Chhattisgarh', hp: 'Himachal Pradesh', ap: 'Andhra Pradesh', tn: 'Tamil Nadu', ka: 'Karnataka',
+  wb: 'West Bengal', jk: 'Jammu and Kashmir', uk: 'Uttarakhand', dl: 'Delhi', br: 'Bihar',
+  hr: 'Haryana', pb: 'Punjab', od: 'Odisha', orissa: 'Odisha', ts: 'Telangana', tg: 'Telangana',
+  kl: 'Kerala', jh: 'Jharkhand', ga: 'Goa', newdelhi: 'Delhi', nctofdelhi: 'Delhi', uttaranchal: 'Uttarakhand'
+};
+const compact = (v) => String(v || '').toLowerCase().replace(/[^a-z]/g, '');
+
+const editDistance = (a, b) => {
+  const row = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i += 1) {
+    let prev = row[0];
+    row[0] = i;
+    for (let j = 1; j <= b.length; j += 1) {
+      const cur = row[j];
+      row[j] = Math.min(row[j] + 1, row[j - 1] + 1, prev + (a[i - 1] === b[j - 1] ? 0 : 1));
+      prev = cur;
+    }
+  }
+  return row[b.length];
+};
+
+const DISTRICT_TO_STATE = (() => {
+  const map = new Map();
+  Object.entries(DISTRICTS_BY_STATE).forEach(([state, districts]) => districts.forEach((d) => {
+    const key = compact(d.replace(/\s*\(.*\)\s*$/, ''));
+    // A district name used in two states says nothing about the state
+    map.set(key, map.has(key) && map.get(key) !== state ? null : state);
+  }));
+  return map;
+})();
+
+/**
+ * The real state for a state name as typed: "mp" / "Madhy Pradesh" / "Madhu prdesh" →
+ * "Madhya Pradesh"; a district typed as the state ("KHARGONE") → its state. Anything not
+ * recognised comes back trimmed, unchanged.
+ */
+export const canonicalStateName = (raw) => {
+  const text = String(raw || '').trim();
+  const key = compact(text);
+  if (!key) return '';
+  const exact = INDIAN_STATES.find(s => compact(s) === key);
+  if (exact) return exact;
+  if (STATE_ALIASES[key]) return STATE_ALIASES[key];
+  if (DISTRICT_TO_STATE.get(key)) return DISTRICT_TO_STATE.get(key);
+  // Small spelling mistakes: closest state within ~25% of the letters, if only one is that close
+  if (key.length >= 4) {
+    const scored = INDIAN_STATES.map(s => ({ s, d: editDistance(key, compact(s)) })).sort((a, b) => a.d - b.d);
+    const limit = Math.max(1, Math.round(compact(scored[0].s).length * 0.25));
+    if (scored[0].d <= limit && (scored.length < 2 || scored[1].d > scored[0].d)) return scored[0].s;
+  }
+  return text;
+};
+
+/**
+ * Registered cities ([{ name, state }]) grouped under their real state, each name once
+ * ("Indore" saved under "Madhya Pradesh" and "indore" under "mp" → one "Indore").
+ */
+export const groupCitiesByState = (cities) => {
+  const grouped = {};
+  const seen = new Set();
+  // Names starting with a capital first, so "Indore" wins over "indore"
+  const sorted = [...(cities || [])].sort((a, b) => Number(/^[a-z]/.test(a?.name || '')) - Number(/^[a-z]/.test(b?.name || '')));
+  sorted.forEach((c) => {
+    const name = String(c?.name || '').trim().replace(/\s+/g, ' ');
+    if (!name) return;
+    const state = canonicalStateName(c.state) || 'Madhya Pradesh';
+    const key = `${state}|${name.toLowerCase()}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+    (grouped[state] = grouped[state] || []).push(name);
+  });
+  Object.values(grouped).forEach(list => list.sort((a, b) => a.localeCompare(b)));
+  return grouped;
+};

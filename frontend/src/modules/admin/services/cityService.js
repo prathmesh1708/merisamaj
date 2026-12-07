@@ -24,6 +24,7 @@ export const cityService = {
         name: cityData.name,
         code: (cityData.code || '').trim(),
         state: cityData.state,
+        district: cityData.district || '',
         country: cityData.country,
         isActive: cityData.status === 'Active'
       };
@@ -47,6 +48,7 @@ export const cityService = {
       if (cityData.name !== undefined) payload.name = cityData.name;
       if (cityData.code !== undefined) payload.code = String(cityData.code || '').trim();
       if (cityData.state !== undefined) payload.state = cityData.state;
+      if (cityData.district !== undefined) payload.district = cityData.district;
       if (cityData.country !== undefined) payload.country = cityData.country;
       if (cityData.status !== undefined) payload.isActive = cityData.status === 'Active';
 
@@ -62,7 +64,17 @@ export const cityService = {
     }
   },
 
-  // rows: [{ line, name, code, state, country, status }] → { created, updated, unchanged, skipped[] }
+  // Cities / villages known in a district → [{ name, registered, active, members }]
+  fetchPlaces: async (state, district) => {
+    try {
+      const response = await axiosPrivate.get(`${API_BASE}/places`, { params: { state, district } });
+      return response.data.data || [];
+    } catch (error) {
+      throw new Error(error.response?.data?.message || 'Failed to load cities / villages');
+    }
+  },
+
+  // rows: [{ line, name, code, district, state, country, status }] → { created, updated, unchanged, skipped[] }
   importCities: async (rows) => {
     try {
       const response = await axiosPrivate.post(`${API_BASE}/import`, { rows });

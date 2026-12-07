@@ -145,6 +145,17 @@ export const MatrimonialVisibilityManager = ({
     visibleOnlyAfterAccept: true
   });
 
+  // "Selected communities" that still exist: names saved before (a community typed on a
+  // profile, a deleted / switched-off community) are dropped, and "Rajput Samaj" /
+  // "Rajput" match the community's real name. Until the list loads, kept as saved.
+  const selectedOtherCommunities = useMemo(() => {
+    const saved = settings.otherCommunities?.selectedCommunities || [];
+    if (!availableCommunities.length) return saved;
+    const key = (s) => String(s || '').trim().toLowerCase().replace(/\s+samaj$/, '');
+    const realName = new Map(availableCommunities.map(c => [key(c.name), c.name]));
+    return [...new Set(saved.map(n => realName.get(key(n))).filter(Boolean))];
+  }, [settings.otherCommunities?.selectedCommunities, availableCommunities]);
+
   // Photos State — loaded from the real matrimonial profile, not sample data
   const [photosList, setPhotosList] = useState([]);
   const [photosLoading, setPhotosLoading] = useState(true);
@@ -211,7 +222,7 @@ export const MatrimonialVisibilityManager = ({
       : [];
     const otherOn = !otherLocked && settings.otherCommunities.enabled;
     const otherSelected = otherOn && settings.otherCommunities.scope === 'selected'
-      ? new Set((settings.otherCommunities.selectedCommunities || []).map(noSamaj))
+      ? new Set(selectedOtherCommunities.map(noSamaj))
       : null;
     const siblingSet = new Set(siblingNames.map(lc));
     const totals = { total: 0, aadhaar: 0, community: 0 };
@@ -387,7 +398,7 @@ export const MatrimonialVisibilityManager = ({
       subCommunities: wholeOwnCommunity ? undefined : subs.join(',') || undefined,
       otherScope: otherOn ? settings.otherCommunities.scope : 'none',
       communities: otherOn && settings.otherCommunities.scope === 'selected'
-        ? (settings.otherCommunities.selectedCommunities || []).join(',')
+        ? selectedOtherCommunities.join(',')
         : undefined
     };
     const loadLocations = async () => {
@@ -476,7 +487,11 @@ export const MatrimonialVisibilityManager = ({
   const handleSaveVisibilitySettings = async () => {
     setSaving(true);
     try {
-      await matrimonialProfileService.updateVisibilitySettings(settings);
+      // Saved names that are no longer communities are dropped on save
+      await matrimonialProfileService.updateVisibilitySettings({
+        ...settings,
+        otherCommunities: { ...settings.otherCommunities, selectedCommunities: selectedOtherCommunities }
+      });
       showToast('Visibility settings saved successfully! 🔒');
       return true;
     } catch (err) {
@@ -645,7 +660,8 @@ export const MatrimonialVisibilityManager = ({
 
   const toggleCommunitySelection = (commName) => {
     setSettings(prev => {
-      const current = prev.otherCommunities.selectedCommunities || [];
+      // Start from the communities that still exist (drops old typed names)
+      const current = selectedOtherCommunities;
       const exists = current.includes(commName);
       const updated = exists
         ? current.filter(c => c !== commName)
@@ -1138,7 +1154,7 @@ export const MatrimonialVisibilityManager = ({
                       onClick={() => setCurrentScreen('select-communities')}
                       className="text-[11.5px] font-bold text-rose-600 hover:text-rose-700 flex items-center gap-0.5 active:scale-95"
                     >
-                      Select ({settings.otherCommunities.selectedCommunities.length}) <ChevronRight size={14} />
+                      Select ({selectedOtherCommunities.length}) <ChevronRight size={14} />
                     </button>
                   </div>
                 </div>
@@ -1545,7 +1561,7 @@ export const MatrimonialVisibilityManager = ({
           {/* List of Communities */}
           <div className="bg-white rounded-2xl border border-slate-200/80 divide-y divide-slate-100 overflow-hidden shadow-xs">
             {filteredCommunities.map((comm) => {
-              const isSelected = settings.otherCommunities.selectedCommunities.includes(comm.name);
+              const isSelected = selectedOtherCommunities.includes(comm.name);
               return (
                 <label
                   key={comm.id}
@@ -1568,13 +1584,18 @@ export const MatrimonialVisibilityManager = ({
                 </label>
               );
             })}
+            {filteredCommunities.length === 0 && (
+              <p className="p-4 text-center text-[12px] font-semibold text-slate-400">
+                {communitiesLoading ? 'Loading communities…' : (communitySearch.trim() ? 'No community found' : 'No other communities yet')}
+              </p>
+            )}
           </div>
 
           {/* Sticky Done Button */}
           <div className="pt-2">
             <button
               onClick={() => {
-                if (settings.otherCommunities.selectedCommunities.length > 0) {
+                if (selectedOtherCommunities.length > 0) {
                   setSettings(s => ({ ...s, otherCommunities: { ...s.otherCommunities, enabled: true, scope: 'selected' } }));
                 }
                 setCurrentScreen('visibility');
@@ -1584,7 +1605,7 @@ export const MatrimonialVisibilityManager = ({
               Done
             </button>
             <p className="text-center text-[11px] font-bold text-slate-400 mt-2">
-              {settings.otherCommunities.selectedCommunities.length} Communities Selected
+              {selectedOtherCommunities.length} Communities Selected
             </p>
           </div>
         </div>

@@ -23,6 +23,12 @@ const citySchema = new mongoose.Schema(
       default: 'Madhya Pradesh',
       trim: true,
     },
+    // District the city / village belongs to (empty on cities added before 2026-12-07)
+    district: {
+      type: String,
+      default: '',
+      trim: true,
+    },
     country: {
       type: String,
       default: 'India',
@@ -42,10 +48,11 @@ const citySchema = new mongoose.Schema(
   }
 );
 
-// Auto-generate slug from name and state before saving to ensure uniqueness across states
+// Auto-generate slug from name (+ district) and state before saving to ensure uniqueness across states
 citySchema.pre('validate', function (next) {
   if (!this.slug && this.name) {
-    const baseStr = `${this.name}-${this.state || ''}`;
+    // Villages with the same name exist in many districts, so the district is part of it
+    const baseStr = this.district ? `${this.name}-${this.district}-${this.state || ''}` : `${this.name}-${this.state || ''}`;
     this.slug = baseStr
       .toLowerCase()
       .replace(/\s+/g, '-')          

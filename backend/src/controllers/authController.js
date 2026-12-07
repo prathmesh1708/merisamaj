@@ -1401,7 +1401,8 @@ const getPublicCities = async (req, res) => {
       return {
         _id: city._id,
         name: city.name,
-        state: city.state || '',
+        // "mp" / "Madhy Pradesh" → "Madhya Pradesh", so apps list each state once
+        state: require('../utils/indianStates').canonicalState(city.state),
         hasCommunity: Boolean(targetCommunity && isCommunityInCity),
         hasHead: isCovered,
         headInfo,

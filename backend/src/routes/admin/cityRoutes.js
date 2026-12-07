@@ -7,7 +7,8 @@ const {
   toggleCityStatus,
   getCityStatistics,
   getCityDetails,
-  importCities
+  importCities,
+  getPlaces
 } = require('../../controllers/admin/cityController');
 
 const router = express.Router();
@@ -22,6 +23,9 @@ router.route('/')
 
 // Bulk import from the admin's CSV (before '/:id' so "import" isn't read as an id)
 router.post('/import', importCities);
+
+// Cities / villages of a district for the City / Village picker (before '/:id' too)
+router.get('/places', getPlaces);
 
 router.route('/:id')
   .put(updateCity);

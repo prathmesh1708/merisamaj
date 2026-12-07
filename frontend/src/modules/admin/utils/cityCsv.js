@@ -3,11 +3,12 @@
  * Files open directly in Excel / Google Sheets; Excel users "Save As → CSV" to import.
  */
 
-export const CITY_CSV_COLUMNS = ['City Name', 'City Code / Pin Code', 'State', 'Country', 'Status', 'Communities', 'Members'];
+export const CITY_CSV_COLUMNS = ['City / Village', 'City Code / Pin Code', 'District', 'State', 'Country', 'Status', 'Communities', 'Members'];
 
 // Header names accepted on import (lower-case, spaces/punctuation removed) → field
 const HEADER_ALIASES = {
-  name: ['cityname', 'city', 'name', 'district', 'citydistrict'],
+  name: ['cityname', 'city', 'name', 'cityvillage', 'village', 'villagename', 'citydistrict'],
+  district: ['district', 'districtname'],
   code: ['citycodepincode', 'citycode', 'code', 'pincode', 'pin', 'postalcode', 'zip'],
   state: ['state', 'statename'],
   country: ['country'],
@@ -26,7 +27,7 @@ export const citiesToCsv = (cities) => {
   const lines = [CITY_CSV_COLUMNS.map(safeCell).join(',')];
   cities.forEach((c) => {
     lines.push([
-      c.name, c.code || '', c.state || '', c.country || '', c.status || (c.isActive ? 'Active' : 'Disabled'),
+      c.name, c.code || '', c.district || '', c.state || '', c.country || '', c.status || (c.isActive ? 'Active' : 'Disabled'),
       c.communitiesCount ?? '', c.membersCount ?? ''
     ].map(safeCell).join(','));
   });
@@ -34,10 +35,10 @@ export const citiesToCsv = (cities) => {
 };
 
 export const SAMPLE_CITY_CSV = `\uFEFF${[
-  'City Name,City Code / Pin Code,State,Country,Status',
-  'Indore,452001,Madhya Pradesh,India,Active',
-  'Barwaha,451115,Madhya Pradesh,India,Active',
-  'Jaipur,302001,Rajasthan,India,Active'
+  'City / Village,City Code / Pin Code,District,State,Country,Status',
+  'Indore,452001,Indore,Madhya Pradesh,India,Active',
+  'Barwaha,451115,Khargone,Madhya Pradesh,India,Active',
+  'Jaipur,302001,Jaipur,Rajasthan,India,Active'
 ].join('\r\n')}\r\n`;
 
 export const downloadTextFile = (text, fileName, type = 'text/csv;charset=utf-8') => {
@@ -77,7 +78,7 @@ const parseCsvText = (text) => {
 };
 
 /**
- * CSV text → { rows: [{ line, name, code, state, country, status }], error }
+ * CSV text → { rows: [{ line, name, code, district, state, country, status }], error }
  * Needs a header row with at least a City Name column.
  */
 export const parseCitiesCsv = (text) => {
@@ -91,6 +92,8 @@ export const parseCitiesCsv = (text) => {
     const idx = header.findIndex(h => aliases.includes(h));
     if (idx !== -1) col[field] = idx;
   });
+  // Older files had only a "District" column for the city name
+  if (col.name === undefined && col.district !== undefined) { col.name = col.district; delete col.district; }
   if (col.name === undefined) {
     return { rows: [], error: 'No "City Name" column found. The first row must be the column names — download the sample file to see the format.' };
   }
@@ -100,7 +103,7 @@ export const parseCitiesCsv = (text) => {
     const r = all[i];
     if (!r.some(c => String(c).trim())) continue; // blank line
     const get = (field) => (col[field] === undefined ? '' : String(r[col[field]] ?? '').trim().replace(/^'/, ''));
-    rows.push({ line: i + 1, name: get('name'), code: get('code'), state: get('state'), country: get('country'), status: get('status') });
+    rows.push({ line: i + 1, name: get('name'), code: get('code'), district: get('district'), state: get('state'), country: get('country'), status: get('status') });
   }
   if (!rows.length) return { rows: [], error: 'The file has column names but no city rows.' };
   return { rows, error: '' };

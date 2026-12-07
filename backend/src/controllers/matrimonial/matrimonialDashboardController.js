@@ -100,9 +100,9 @@ exports.getDashboard = async (req, res) => {
     // ─── Recommendations (categorized) ────────────────────────────────────────
     // Filters on details members can't see (marital status, diet, city, sub-community)
     // run here, so those values never have to be sent to the app.
-    const { maritalStatus, diet, nearby, subCommunity, manglikStatus, ageMin, ageMax, disability, verified, withPhoto, joined, communityScope, q,
+    const { maritalStatus, diet, nearby, subCommunity, manglikStatus, ageMin, ageMax, disability, verified, aadhaar, withPhoto, joined, communityScope, q,
       showOwnSub, showSiblings, siblingSubs, showOther, otherCommunities } = req.query;
-    const recommendations = await getRecommendations(userId, myProfile, subscription, { maritalStatus, diet, nearby, subCommunity, manglikStatus, ageMin, ageMax, disability, verified, withPhoto, joined, communityScope, q,
+    const recommendations = await getRecommendations(userId, myProfile, subscription, { maritalStatus, diet, nearby, subCommunity, manglikStatus, ageMin, ageMax, disability, verified, aadhaar, withPhoto, joined, communityScope, q,
       showOwnSub, showSiblings, siblingSubs, showOther, otherCommunities });
     dashboard.recommendations = recommendations;
 
@@ -205,6 +205,11 @@ const getRecommendations = async (userId, myProfile, subscription, filters = {})
   if (String(filters.verified) === '1') {
     const verifiedIds = await User.find({ $or: [{ verificationStatus: 'verified' }, { isAadharVerified: true }] }).distinct('_id');
     baseQuery.$and.push({ userId: { $in: verifiedIds } });
+  }
+  // Aadhaar verified only = the member confirmed their Aadhaar with the UIDAI OTP
+  if (String(filters.aadhaar) === '1') {
+    const aadhaarIds = await User.find({ isAadharVerified: true }).distinct('_id');
+    baseQuery.$and.push({ userId: { $in: aadhaarIds } });
   }
   // Search box: location, gotra, profession, education; the name only where the
   // viewer may already see it (private profiles show the name, public ones don't).

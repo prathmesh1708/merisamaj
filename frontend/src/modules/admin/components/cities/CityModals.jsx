@@ -1,7 +1,8 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { X, Check, AlertTriangle, Building2, MapPin, ChevronDown, Search } from 'lucide-react';
+import { X, Check, AlertTriangle, Building2, MapPin, ChevronDown, Search, Landmark, Plus } from 'lucide-react';
 import { DISTRICTS_BY_STATE, INDIAN_STATES } from '../../../member/data/indianDistricts';
+import { cityService } from '../../services/cityService';
 
 // "Narmadapuram (Hoshangabad)" → "Narmadapuram": the bracket is only an old name
 // kept for searching; members' city text is matched against the plain name.
@@ -10,8 +11,10 @@ const plainName = (name) => String(name || '').replace(/\s*\(.*\)\s*$/, '').trim
 /**
  * Dropdown with a search box. `allowCustom` adds a "Use “typed text”" choice so
  * places that aren't in the list (towns, villages) can still be entered.
+ * `optionHint(option)` shows a small note beside an option; `otherLabel` + `onOther`
+ * add a last "Other" choice (e.g. to type a village name that isn't listed).
  */
-const SearchableSelect = ({ value, onChange, options, placeholder, icon: Icon, disabled, disabledText, allowCustom, emptyText }) => {
+const SearchableSelect = ({ value, onChange, options, placeholder, icon: Icon, disabled, disabledText, allowCustom, emptyText, optionHint, otherLabel, onOther }) => {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const boxRef = useRef(null);
@@ -29,6 +32,7 @@ const SearchableSelect = ({ value, onChange, options, placeholder, icon: Icon, d
   const showCustom = allowCustom && q && !exactMatch;
 
   const choose = (v) => { onChange(v); setOpen(false); setQuery(''); };
+  const chooseOther = () => { setOpen(false); setQuery(''); onOther(); };
 
   return (
     <div ref={boxRef} className="relative">
@@ -39,7 +43,7 @@ const SearchableSelect = ({ value, onChange, options, placeholder, icon: Icon, d
         className={`w-full flex items-center gap-2 px-3 py-2.5 bg-white border rounded-xl text-sm text-left transition-all ${open ? 'border-brand-primary ring-2 ring-brand-primary/20' : 'border-slate-300'} ${disabled ? 'bg-slate-50 cursor-not-allowed' : 'cursor-pointer'}`}
       >
         {Icon && <Icon size={16} className="text-slate-400 shrink-0" />}
-        <span className={`flex-1 truncate ${value ? 'text-slate-800' : 'text-slate-400'}`}>
+        <span className={`flex-1 truncate ${value && !disabled ? 'text-slate-800' : 'text-slate-400'}`}>
           {disabled ? disabledText : (value || placeholder)}
         </span>
         <ChevronDown size={16} className={`text-slate-400 shrink-0 transition-transform ${open ? 'rotate-180' : ''}`} />
@@ -66,17 +70,21 @@ const SearchableSelect = ({ value, onChange, options, placeholder, icon: Icon, d
             />
           </div>
           <ul className="max-h-56 overflow-y-auto py-1">
-            {filtered.map(o => (
-              <li key={o}>
-                <button
-                  type="button"
-                  onClick={() => choose(o)}
-                  className={`w-full text-left px-3 py-2 text-sm hover:bg-purple-50 ${plainName(o) === value || o === value ? 'bg-purple-50 text-brand-primary font-bold' : 'text-slate-700'}`}
-                >
-                  {o}
-                </button>
-              </li>
-            ))}
+            {filtered.map(o => {
+              const hint = optionHint ? optionHint(o) : null;
+              return (
+                <li key={o}>
+                  <button
+                    type="button"
+                    onClick={() => choose(o)}
+                    className={`w-full flex items-center justify-between gap-2 text-left px-3 py-2 text-sm hover:bg-purple-50 ${plainName(o) === value || o === value ? 'bg-purple-50 text-brand-primary font-bold' : 'text-slate-700'}`}
+                  >
+                    <span className="truncate">{o}</span>
+                    {hint && <span className="shrink-0 text-[10px] font-semibold text-slate-400">{hint}</span>}
+                  </button>
+                </li>
+              );
+            })}
             {showCustom && (
               <li>
                 <button type="button" onClick={() => choose(query.trim())} className="w-full text-left px-3 py-2 text-sm font-bold text-brand-primary hover:bg-purple-50">
@@ -88,6 +96,15 @@ const SearchableSelect = ({ value, onChange, options, placeholder, icon: Icon, d
               <li className="px-3 py-3 text-sm text-slate-400 text-center">{emptyText || 'No match found'}</li>
             )}
           </ul>
+          {otherLabel && onOther && (
+            <button
+              type="button"
+              onClick={chooseOther}
+              className="w-full flex items-center gap-2 px-3 py-2.5 text-sm font-bold text-brand-primary border-t border-slate-100 bg-slate-50 hover:bg-purple-50"
+            >
+              <Plus size={14} /> {otherLabel}
+            </button>
+          )}
         </div>
       )}
     </div>
@@ -128,23 +145,30 @@ const ModalWrapper = ({ isOpen, onClose, title, children }) => {
   );
 };
 
+const EMPTY_CITY_FORM = { name: '', district: '', code: '', state: '', country: 'India', description: '', status: 'Active' };
+const sameName = (a, b) => String(a || '').trim().toLowerCase() === String(b || '').trim().toLowerCase();
+
+/**
+ * Register / edit a city. State → District → City / Village: the last list shows the
+ * places already known in that district (registered cities and the city / village
+ * names members entered); "Other" lets the admin type a village that isn't listed.
+ */
 export const AddEditCityModal = ({ isOpen, onClose, city, onSave }) => {
   const isEditing = !!city;
-  const [formData, setFormData] = useState({
-    name: '',
-    code: '',
-    state: '',
-    country: 'India',
-    description: '',
-    status: 'Active'
-  });
+  const [formData, setFormData] = useState(EMPTY_CITY_FORM);
   const [formError, setFormError] = useState('');
+  // Places of the district last loaded: { key: 'state|district', list: [{ name, registered, active, members }] }
+  const [loadedPlaces, setLoadedPlaces] = useState({ key: '', list: [] });
+  const [otherMode, setOtherMode] = useState(false);  // typing a name that isn't in the list
+  const otherInputRef = useRef(null);
 
   useEffect(() => {
     setFormError('');
+    setOtherMode(false);
     if (city) {
       setFormData({
         name: city.name || '',
+        district: city.district || '',
         code: city.code || '',
         state: city.state || '',
         country: city.country || 'India',
@@ -152,32 +176,94 @@ export const AddEditCityModal = ({ isOpen, onClose, city, onSave }) => {
         status: city.status || 'Active'
       });
     } else {
-      setFormData({
-        name: '', code: '', state: '', country: 'India', description: '', status: 'Active'
-      });
+      setFormData(EMPTY_CITY_FORM);
     }
   }, [city, isOpen]);
 
+  // Cities / villages of the chosen district
+  const placesKey = isOpen && formData.state && formData.district ? `${formData.state}|${formData.district}` : '';
+  useEffect(() => {
+    if (!placesKey) return undefined;
+    let cancelled = false;
+    const [state, district] = placesKey.split('|');
+    cityService.fetchPlaces(state, district)
+      .then(list => { if (!cancelled) setLoadedPlaces({ key: placesKey, list }); })
+      .catch(() => { if (!cancelled) setLoadedPlaces({ key: placesKey, list: [{ name: district, registered: false, members: 0 }] }); });
+    return () => { cancelled = true; };
+  }, [placesKey]);
+  const places = placesKey && loadedPlaces.key === placesKey ? loadedPlaces.list : [];
+  const placesLoading = !!placesKey && loadedPlaces.key !== placesKey;
+
+  useEffect(() => {
+    if (otherMode) otherInputRef.current?.focus();
+  }, [otherMode]);
 
   // State list: all states/UTs, plus an old free-text value (e.g. "mp") so editing shows it
   const stateOptions = formData.state && !INDIAN_STATES.includes(formData.state)
     ? [...INDIAN_STATES, formData.state]
     : INDIAN_STATES;
   const districtOptions = DISTRICTS_BY_STATE[formData.state] || [];
+  const placeOptions = places.map(p => p.name);
+  const placeByName = (name) => places.find(p => sameName(p.name, name));
+  const originalName = city?.name || '';
+
+  // A place already registered as another city can't be added twice
+  const alreadyRegistered = (name) => {
+    const p = placeByName(name);
+    return !!(p?.registered && !(isEditing && sameName(name, originalName) && sameName(formData.district, city?.district)));
+  };
+
+  const placeHint = (name) => {
+    const p = placeByName(name);
+    if (!p) return null;
+    if (p.registered) return isEditing && sameName(name, originalName) ? 'This city' : (p.active ? 'Already added' : 'Added · disabled');
+    if (p.members) return `${p.members} member${p.members === 1 ? '' : 's'}`;
+    return null;
+  };
 
   const handleStateChange = (newState) => {
-    // A district picked from the old state's list doesn't belong to the new state
-    const wasDistrict = (DISTRICTS_BY_STATE[formData.state] || []).some(d => plainName(d) === formData.name);
-    setFormData({ ...formData, state: newState, name: wasDistrict ? '' : formData.name });
+    if (newState === formData.state) return;
+    // The old state's district (and a place picked in it) doesn't belong to the new state
+    setFormData({ ...formData, state: newState, district: '', name: isEditing ? formData.name : '' });
+    setOtherMode(false);
+    setFormError('');
+  };
+
+  const handleDistrictChange = (v) => {
+    const district = plainName(v);
+    if (district === formData.district) return;
+    setFormData({ ...formData, district, name: isEditing ? formData.name : '' });
+    setOtherMode(false);
+    setFormError('');
+  };
+
+  const handlePlaceChange = (v) => {
+    const name = plainName(v);
+    setFormData({ ...formData, name });
+    setOtherMode(false);
+    setFormError(alreadyRegistered(name) ? `${name} is already added in ${formData.district}. Edit it from the city list instead.` : '');
+  };
+
+  const startOther = () => {
+    setOtherMode(true);
+    // Keep a name the admin typed before; a name picked from the list starts empty
+    if (placeByName(formData.name) && !isEditing) setFormData({ ...formData, name: '' });
     setFormError('');
   };
 
   const handleSubmit = (e) => {
     e.preventDefault();
+    const name = formData.name.trim().replace(/\s+/g, ' ');
+    const district = formData.district.trim();
     if (!formData.state.trim()) { setFormError('Please select a State.'); return; }
-    if (!formData.name.trim()) { setFormError('Please select or type a City / District.'); return; }
-    onSave({ ...formData, name: formData.name.trim(), state: formData.state.trim() });
+    // Old cities saved before districts existed can still be edited without one
+    if (!district && !(isEditing && !city?.district)) { setFormError('Please select a District.'); return; }
+    if (!name) { setFormError(otherMode ? 'Please type the city / village name.' : 'Please select a City / Village, or choose “Other” to type it.'); return; }
+    if (alreadyRegistered(name)) { setFormError(`${name} is already added in ${district}. Edit it from the city list instead.`); return; }
+    onSave({ ...formData, name, district, state: formData.state.trim() });
   };
+
+  const placeDisabled = !formData.state || (!formData.district && !isEditing);
 
   return (
     <ModalWrapper isOpen={isOpen} onClose={onClose} title={isEditing ? 'Edit City' : 'Register New City'}>
@@ -195,20 +281,63 @@ export const AddEditCityModal = ({ isOpen, onClose, city, onSave }) => {
             />
           </div>
           <div className="space-y-1.5">
-            <label className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">City / District <span className="text-rose-500">*</span></label>
+            <label className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">District <span className="text-rose-500">*</span></label>
             <SearchableSelect
-              value={formData.name}
-              onChange={v => { setFormData({ ...formData, name: plainName(v) }); setFormError(''); }}
+              value={formData.district}
+              onChange={handleDistrictChange}
               options={districtOptions}
               placeholder="Select district"
-              icon={Building2}
+              icon={Landmark}
               disabled={!formData.state}
               disabledText="Select a state first"
               allowCustom
-              emptyText="No district list for this state — type the city name"
+              emptyText="No district list for this state — type the district name"
             />
-            <p className="text-[10px] text-slate-400">Not in the list? Type the town name and choose “Use”.</p>
           </div>
+        </div>
+
+        <div className="space-y-1.5">
+          <label className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">City / Village <span className="text-rose-500">*</span></label>
+          <SearchableSelect
+            value={otherMode ? '' : formData.name}
+            onChange={handlePlaceChange}
+            options={placeOptions}
+            optionHint={placeHint}
+            placeholder={otherMode ? 'Other — type the name below' : (placesLoading ? 'Loading cities / villages…' : 'Select city / village')}
+            icon={Building2}
+            disabled={placeDisabled}
+            disabledText={formData.state ? 'Select a district first' : 'Select a state and district first'}
+            allowCustom
+            emptyText={placesLoading ? 'Loading…' : (formData.district ? 'No city / village found — choose “Other” below' : 'Choose the district to see its cities and villages')}
+            otherLabel="Other — village not in the list"
+            onOther={startOther}
+          />
+          {otherMode ? (
+            <div className="flex items-center gap-2">
+              <input
+                ref={otherInputRef}
+                value={formData.name}
+                onChange={e => { setFormData({ ...formData, name: e.target.value }); setFormError(''); }}
+                type="text"
+                maxLength={60}
+                placeholder="Type the city / village name"
+                className="flex-1 px-3 py-2.5 bg-white border border-brand-primary/50 rounded-xl text-sm text-slate-800 placeholder-slate-400 focus:outline-none focus:border-brand-primary focus:ring-2 focus:ring-brand-primary/20 transition-all"
+              />
+              <button
+                type="button"
+                onClick={() => { setOtherMode(false); setFormData({ ...formData, name: isEditing ? originalName : '' }); setFormError(''); }}
+                className="px-3 py-2.5 rounded-xl text-xs font-bold text-slate-500 hover:bg-slate-100"
+              >
+                Back to list
+              </button>
+            </div>
+          ) : (
+            <p className="text-[10px] text-slate-400">
+              {formData.district
+                ? 'Shows the cities / villages members of this district entered. Not in the list? Choose “Other” and type the village name.'
+                : 'Pick the state and district first.'}
+            </p>
+          )}
         </div>
 
         <div className="grid grid-cols-2 gap-4">
@@ -336,7 +465,7 @@ export const ImportCitiesModal = ({ isOpen, onClose, onImport, parseFile, onDown
       <div className="space-y-4 text-sm text-slate-700">
         <div className="rounded-xl bg-slate-50 border border-slate-200 p-4 space-y-2">
           <p className="font-bold text-slate-800">File format (.csv)</p>
-          <p>First row = column names: <b>City Name</b>, <b>City Code / Pin Code</b>, <b>State</b>, <b>Country</b>, <b>Status</b> (Active / Disabled). Only City Name is required.</p>
+          <p>First row = column names: <b>City / Village</b>, <b>City Code / Pin Code</b>, <b>District</b>, <b>State</b>, <b>Country</b>, <b>Status</b> (Active / Disabled). Only City / Village is required.</p>
           <p className="text-xs text-slate-500">A city that already exists (same name + state) gets its code, country and status updated from the filled cells. Other rows are added as new cities. An exported file can be edited and imported back.</p>
           <button type="button" onClick={onDownloadSample} className="text-brand-primary font-bold underline underline-offset-2">
             Download sample file

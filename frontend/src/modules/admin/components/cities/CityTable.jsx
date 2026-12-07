@@ -38,7 +38,7 @@ export const CityTable = ({
         <thead>
           <tr className="border-b border-gray-200 bg-gray-50">
             <th className="px-6 py-4 text-xs font-bold text-gray-500 uppercase tracking-wider">City Info</th>
-            <th className="px-6 py-4 text-xs font-bold text-gray-500 uppercase tracking-wider">State/Country</th>
+            <th className="px-6 py-4 text-xs font-bold text-gray-500 uppercase tracking-wider">District / State</th>
             <th className="px-6 py-4 text-xs font-bold text-gray-500 uppercase tracking-wider text-center">Communities</th>
             <th className="px-6 py-4 text-xs font-bold text-gray-500 uppercase tracking-wider text-center">Members</th>
             <th className="px-6 py-4 text-xs font-bold text-gray-500 uppercase tracking-wider">Status</th>
@@ -73,7 +73,9 @@ export const CityTable = ({
               </td>
               <td className="px-6 py-4">
                 <p className="text-sm text-gray-700 font-medium">{city.state}</p>
-                <p className="text-[11px] text-gray-500 mt-0.5">{city.country}</p>
+                <p className="text-[11px] text-gray-500 mt-0.5">
+                  {city.district ? `${city.district} district · ${city.country}` : city.country}
+                </p>
               </td>
               <td className="px-6 py-4 text-center">
                 <div className="inline-flex items-center justify-center px-3 py-1 rounded-full bg-gray-100 border border-gray-200 text-sm font-bold text-gray-700">

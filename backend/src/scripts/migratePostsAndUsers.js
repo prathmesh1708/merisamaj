@@ -9,31 +9,22 @@ const Community = require('../models/Community');
 
 const MONGO_URI = process.env.MONGO_URI || 'mongodb://localhost:27017/merisamaj';
 
+const escapeRe = (v) => String(v).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+// Existing records only: this script never creates cities or communities. When it ran
+// on every server start (until 2026-12-06) it recreated ones the admin had deleted.
 const getCityId = async (cityName) => {
   if (!cityName) return null;
-  const trimmed = cityName.trim();
-  let cityDoc = await City.findOne({ name: new RegExp('^' + trimmed + '$', 'i') });
-  if (!cityDoc) {
-    try {
-      cityDoc = await City.create({ name: trimmed });
-    } catch (e) {
-      cityDoc = await City.findOne({ name: new RegExp('^' + trimmed + '$', 'i') });
-    }
-  }
+  const cityDoc = await City.findOne({ name: new RegExp('^' + escapeRe(cityName.trim()) + '$', 'i') });
   return cityDoc ? cityDoc._id : null;
 };
 
 const getCommunityId = async (commName) => {
   if (!commName) return null;
-  const trimmed = commName.trim();
-  let commDoc = await Community.findOne({ name: new RegExp('^' + trimmed + '$', 'i') });
-  if (!commDoc) {
-    try {
-      commDoc = await Community.create({ name: trimmed });
-    } catch (e) {
-      commDoc = await Community.findOne({ name: new RegExp('^' + trimmed + '$', 'i') });
-    }
-  }
+  const commDoc = await Community.findOne({
+    name: new RegExp('^' + escapeRe(commName.trim()) + '$', 'i'),
+    isActive: { $ne: false }
+  });
   return commDoc ? commDoc._id : null;
 };
 
@@ -44,7 +35,9 @@ const runMigration = async () => {
       await mongoose.connect(MONGO_URI);
     }
 
-    const defaultCommunity = await Community.findOne({}) || await Community.create({ name: 'Meri Samaj', city: 'Indore' });
+    // No "default community": members without one choose it in onboarding (this used to
+    // drop them into whichever community the database returned first)
+    const defaultCommunity = null;
     const defaultCityId = await getCityId('Indore');
 
     // 1. Backfill USERS (Set missing communityId & cityId)

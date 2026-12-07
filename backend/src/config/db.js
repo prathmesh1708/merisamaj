@@ -437,9 +437,10 @@ const connectDB = async () => {
       console.log('Default Business Categories seeded successfully.');
     }
 
-    // Auto-run data migration to backfill existing users & posts
-    const runMigration = require('../scripts/migratePostsAndUsers');
-    await runMigration();
+    // The old users/posts backfill (scripts/migratePostsAndUsers.js) used to run here on
+    // EVERY server start. It recreated communities and cities the admin had deleted (from
+    // the names still stored on accounts) and dropped members without a community into
+    // the first community it found. Removed 2026-12-06; run it by hand if ever needed.
 
   } catch (error) {
     console.error(`MongoDB Connection Error: ${error.message}`);
