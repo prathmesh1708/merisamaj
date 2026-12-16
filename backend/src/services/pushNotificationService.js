@@ -101,7 +101,9 @@ const PUSH_ELIGIBLE_TYPES = new Set([
   'booking_received', 'payment_received', 'group_join_request', 'obituary_head_notice',
   // Replies to the member
   'group_join_approved', 'invitation_cancelled', 'invitation_accepted', 'mention',
-  'matrimonial_marriage_rejected'
+  'matrimonial_marriage_rejected',
+  // Help & Support: new message (admins), answer (member)
+  'support_request_received', 'support_reply'
 ]);
 
 // FCM error codes meaning the token is dead and should not be used again

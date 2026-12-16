@@ -1,6 +1,6 @@
 import React, { useState, useMemo, useRef, useEffect, useCallback } from 'react';
 import { InterestProfileCard } from './components/InterestProfileCard';
-import { useNavigate, useLocation } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import {
   Search, Heart, Bell, SlidersHorizontal, X, Star, Crown, ChevronRight,
   ChevronLeft, Home, Mail, MessageCircle, Sparkles, ShieldCheck, MapPin,
@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { useData } from '../../context/DataProvider';
 import { useMatrimonial } from './MatrimonialContext';
+import { useMatrimonialNav } from './useMatrimonialNav';
 import { matrimonialChatService, matrimonialProfileService, matrimonialMarriageService, matrimonialShortlistService, matrimonialModerationService } from '../../../../core/api/matrimonialService';
 import ReopenProfileSheet from './components/ReopenProfileSheet';
 import PlanLockScreen from './components/PlanLockScreen';
@@ -149,7 +150,13 @@ const MatrimonialHomePage = () => {
   }, [acceptedInterests, onlineUsers, currentUser?._id, currentUser?.id]);
 
   // ─── Activity Tab Data from real API ────────────────────────────────────
-  const [activityInterestTab, setActivityInterestTab] = useState('Received');
+  // Open tab / sub-page / sheet live in the page address, so Back goes one screen back
+  const nav = useMatrimonialNav();
+  const activeBottomTab = nav.tab;      // 'matches' | 'activity' | 'messenger' | 'my-profile'
+  const currentSubView = nav.view;      // null | 'visits' | 'shortlisted' | 'contacts' | 'interests'
+  const isFilterDrawerOpen = nav.sheet === 'filter';
+  const showReopenSheet = nav.sheet === 'reopen';
+  const activityInterestTab = nav.list || 'Received';
 
   const activeList = useMemo(() => {
     if (activityInterestTab === 'Received') return receivedInterests;
@@ -361,22 +368,14 @@ const MatrimonialHomePage = () => {
     showToast(`Switched active search to ${nextActive === 'groom' ? "Son's Matches (Viewing Brides)" : "Daughter's Matches (Viewing Grooms)"} 🔄`);
   };
 
-  // Sub-navigation view inside activity hub
-  const [currentSubView, setCurrentSubView] = useState(null); // null (default bottom nav matches/activity) | 'visits' | 'shortlisted' | 'contacts' | 'interests'
-  const [visitsTab, setVisitsTab] = useState('visitors'); // 'visitors' | 'visited'
-  const [showReopenSheet, setShowReopenSheet] = useState(false);
+  const visitsTab = nav.list || 'visitors'; // 'visitors' | 'visited'
 
-  // Deep link from the "X viewed your profile" notification: /member/matrimonial?view=visits
-  const location = useLocation();
+  // Fresh visitors when Visits opens (also from the "X viewed your profile" notification:
+  // /member/matrimonial?view=visits)
   useEffect(() => {
-    if (new URLSearchParams(location.search).get('view') === 'visits') {
-      setActiveBottomTab('activity'); // Visits lives under Activity; Matches would render on top of it
-      setCurrentSubView('visits');
-      setVisitsTab('visitors');
-      fetchVisitors?.();
-    }
-  }, [location.search]); // eslint-disable-line react-hooks/exhaustive-deps
-  const [contactsTab, setContactsTab] = useState('viewed-my'); // 'viewed-my' | 'i-viewed'
+    if (currentSubView === 'visits') fetchVisitors?.();
+  }, [currentSubView]); // eslint-disable-line react-hooks/exhaustive-deps
+  const contactsTab = nav.list || 'viewed-my'; // 'viewed-my' | 'contacts-i-viewed'
   // Contact Views data (null = loading): who viewed my contact / contacts I viewed
   const [contactViewsOfMe, setContactViewsOfMe] = useState(null);   // { items, total, locked }
   const [contactsIViewed, setContactsIViewed] = useState(null);     // items
@@ -391,7 +390,7 @@ const MatrimonialHomePage = () => {
       .catch(() => { if (!cancelled) setContactsIViewed([]); });
     return () => { cancelled = true; };
   }, [currentSubView]);
-  const [shortlistTab, setShortlistTab] = useState('they-shortlisted'); // 'they-shortlisted' | 'i-shortlisted'
+  const shortlistTab = nav.list || 'they-shortlisted'; // 'they-shortlisted' | 'i-shortlisted'
   // Shortlisted view data: null = loading. Both tabs load when the view opens, and
   // "I Shortlisted" reloads when the member stars / un-stars someone elsewhere.
   const [shortlistedMe, setShortlistedMe] = useState(null);   // { items, total, locked }
@@ -409,7 +408,7 @@ const MatrimonialHomePage = () => {
   }, [currentSubView, shortlistedIds.length]);
   
   // Messenger layout state
-  const [messengerTab, setMessengerTab] = useState('accepted'); // 'accepted' | 'interests'
+  const messengerTab = nav.list || 'accepted'; // 'accepted' | 'interests'
   const [onlyInterestsWithMsgs, setOnlyInterestsWithMsgs] = useState(false);
   const [conversations, setConversations] = useState([]);
   const [conversationsLoading, setConversationsLoading] = useState(false);
@@ -426,7 +425,6 @@ const MatrimonialHomePage = () => {
   // Only members who confirmed their Aadhaar with the UIDAI OTP
   const [aadhaarOnlyFilter, setAadhaarOnlyFilter] = useState(false);
 
-  const [isFilterDrawerOpen, setIsFilterDrawerOpen] = useState(false);
 
   // Sub-communities of the member's own community, loaded fresh each time the filter opens
   const [subCommunityInfo, setSubCommunityInfo] = useState({ communityName: '', subCommunityName: '', subCommunities: [] });
@@ -730,14 +728,6 @@ const MatrimonialHomePage = () => {
     [visited, toVisitCard]
   );
 
-  // Active bottom tab
-  const [activeBottomTab, setActiveBottomTab] = useState('matches'); // 'matches' | 'activity' | 'messenger' | 'premium'
-
-  // Reset Subviews on bottom tab change
-  useEffect(() => {
-    setCurrentSubView(null);
-  }, [activeBottomTab]);
-
   // Fetch conversations when messenger tab opens
   useEffect(() => {
     if (activeBottomTab === 'messenger') {
@@ -782,10 +772,7 @@ const MatrimonialHomePage = () => {
     <>
                 <div className="flex items-center gap-2.5 min-w-0">
                   <div 
-                    onClick={() => {
-                      setActiveBottomTab('my-profile');
-                      setCurrentSubView(null);
-                    }}
+                    onClick={() => nav.openTab('my-profile')}
                     className="w-10 h-10 shrink-0 rounded-full bg-slate-200 border-2 border-rose-100 flex items-center justify-center text-slate-500 cursor-pointer relative shadow-sm active:scale-95 transition-transform"
                   >
                     {currentUser?.avatar ? (
@@ -830,10 +817,7 @@ const MatrimonialHomePage = () => {
                   <button
                     className="text-slate-700 hover:text-rose-600 active:scale-95 transition-transform p-1"
                     title="Matrimonial settings"
-                    onClick={() => {
-                      setActiveBottomTab('my-profile');
-                      setCurrentSubView(null);
-                    }}
+                    onClick={() => nav.openTab('my-profile')}
                   >
                     <Settings size={20} className="stroke-[1.8]" />
                   </button>
@@ -859,7 +843,7 @@ const MatrimonialHomePage = () => {
       return (
         <button
           key={key}
-          onClick={() => { setActiveBottomTab(key); setCurrentSubView(null); }}
+          onClick={() => nav.openTab(key)}
           className={`flex-1 min-w-0 flex items-center justify-center gap-1.5 px-2 py-1.5 sm:py-2 rounded-xl text-[12.5px] sm:text-[13.5px] font-bold transition-all active:scale-[0.97] ${
             active ? 'bg-white text-rose-600 shadow-sm' : 'text-slate-500 hover:text-slate-700'
           }`}
@@ -923,7 +907,7 @@ const MatrimonialHomePage = () => {
           <div className="flex-1 overflow-y-auto pb-24 bg-slate-50 flex flex-col">
             <div className="px-4 py-3 bg-white border-b border-slate-100/80 flex items-center gap-2 overflow-x-auto scrollbar-hide shrink-0 font-sans">
               <button
-                onClick={() => setIsFilterDrawerOpen(true)}
+                onClick={() => nav.push({ sheet: 'filter' })}
                 className="px-3.5 py-1.5 rounded-full border border-slate-200 bg-white text-slate-800 text-[12.5px] font-bold flex items-center gap-1.5 shrink-0 active:scale-95 transition-transform"
               >
                 <SlidersHorizontal size={14} className="text-slate-600" /> Filters
@@ -987,11 +971,11 @@ const MatrimonialHomePage = () => {
 
             {showReopenSheet && (
               <ReopenProfileSheet
-                onClose={() => setShowReopenSheet(false)}
+                onClose={() => nav.goBack()}
                 onSubmit={async (data) => {
                   const res = await matrimonialMarriageService.reopenProfile(data);
                   await Promise.all([fetchMyProfile?.(), fetchDashboard?.()]);
-                  setShowReopenSheet(false);
+                  nav.goBack();
                   showToast(res.data?.message || 'Your profile is active again!');
                 }}
               />
@@ -1021,7 +1005,7 @@ const MatrimonialHomePage = () => {
                   </button>
                   {/* Marriage ended (divorce / separation / widowed) → back into matchmaking */}
                   <button
-                    onClick={() => setShowReopenSheet(true)}
+                    onClick={() => nav.push({ sheet: 'reopen' })}
                     className="block mx-auto mt-3 text-[11.5px] font-bold text-white/80 underline underline-offset-2"
                   >
                     Marriage didn't work out? Update marital status
@@ -1040,7 +1024,7 @@ const MatrimonialHomePage = () => {
                     Your profile is closed. You no longer appear in matchmaking or search results.
                   </p>
                   <button
-                    onClick={() => setShowReopenSheet(true)}
+                    onClick={() => nav.push({ sheet: 'reopen' })}
                     className="mt-4 px-4 py-2 rounded-xl border border-slate-200 text-[12px] font-bold text-slate-600 bg-white active:scale-95"
                   >
                     Divorced / Separated? Reopen my profile
@@ -1341,7 +1325,7 @@ const MatrimonialHomePage = () => {
             <div className="flex gap-2.5">
               {/* Profile Visits Card */}
               <div 
-                onClick={() => setCurrentSubView('visits')}
+                onClick={() => nav.push({ view: 'visits' })}
                 className="flex-1 bg-white rounded-2xl p-3.5 border border-slate-200/50 shadow-[0_2px_8px_rgba(0,0,0,0.03)] text-center cursor-pointer active:scale-95 transition-all"
               >
                 <span className="text-[26px] font-black text-indigo-600 leading-none flex items-center justify-center gap-1">
@@ -1352,7 +1336,7 @@ const MatrimonialHomePage = () => {
 
               {/* Shortlisted Profiles Card */}
               <div 
-                onClick={() => setCurrentSubView('shortlisted')}
+                onClick={() => nav.push({ view: 'shortlisted' })}
                 className="flex-1 bg-white rounded-2xl p-3.5 border border-slate-200/50 shadow-[0_2px_8px_rgba(0,0,0,0.03)] text-center cursor-pointer active:scale-95 transition-all"
               >
                 <span className="text-[26px] font-black text-amber-500 block leading-none">{dashboard?.shortlist ?? 0}</span>
@@ -1361,7 +1345,7 @@ const MatrimonialHomePage = () => {
 
               {/* Contact Views Card */}
               <div 
-                onClick={() => setCurrentSubView('contacts')}
+                onClick={() => nav.push({ view: 'contacts' })}
                 className="flex-1 bg-white rounded-2xl p-3.5 border border-slate-200/50 shadow-[0_2px_8px_rgba(0,0,0,0.03)] text-center cursor-pointer active:scale-95 transition-all"
               >
                 <span className="text-[26px] font-black text-emerald-600 leading-none flex items-center justify-center">
@@ -1376,7 +1360,7 @@ const MatrimonialHomePage = () => {
               <div className="flex justify-between items-center mb-3">
                 <h3 className="text-[15px] font-black text-slate-800">Interests</h3>
                 <button 
-                  onClick={() => setCurrentSubView('interests')}
+                  onClick={() => nav.push({ view: 'interests' })}
                   className="text-[12px] font-extrabold text-rose-500 hover:text-rose-600"
                 >
                   View All
@@ -1392,7 +1376,7 @@ const MatrimonialHomePage = () => {
                 ].map(tab => (
                   <button
                     key={tab.key}
-                    onClick={() => setActivityInterestTab(tab.key)}
+                    onClick={() => nav.setList(tab.key)}
                     className={`px-4.5 py-2 rounded-full border text-[12px] font-bold shrink-0 transition-all ${
                       activityInterestTab === tab.key
                         ? 'border-rose-500 bg-rose-50 text-rose-600 shadow-xs'
@@ -1490,7 +1474,7 @@ const MatrimonialHomePage = () => {
         <div className="flex-1 flex flex-col bg-slate-50 overflow-hidden font-sans">
           {/* Header Bar — Glass morphism */}
           <div className="bg-white/80 backdrop-blur-xl border-b border-purple-100/30 px-4 h-14 flex items-center gap-3 sticky top-0 z-35 shrink-0 shadow-[0_2px_12px_rgba(244,63,94,0.02)]">
-            <button onClick={() => setCurrentSubView(null)} className="w-8 h-8 rounded-xl bg-gray-50 flex items-center justify-center text-slate-800 hover:bg-rose-50 hover:text-rose-600 transition-colors press-scale">
+            <button onClick={() => nav.goBack()} className="w-8 h-8 rounded-xl bg-gray-50 flex items-center justify-center text-slate-800 hover:bg-rose-50 hover:text-rose-600 transition-colors press-scale">
               <ArrowLeft size={18} strokeWidth={2.5} />
             </button>
             <h1 className="text-[17px] font-bold text-text-primary tracking-tight">Profile Visits</h1>
@@ -1499,7 +1483,7 @@ const MatrimonialHomePage = () => {
           {/* Sub-tabs */}
           <div className="flex border-b border-slate-100 bg-white shrink-0">
             <button
-              onClick={() => setVisitsTab('visitors')}
+              onClick={() => nav.setList('visitors')}
               className={`flex-1 py-3.5 text-center text-[12px] font-extrabold tracking-wider uppercase relative ${
                 visitsTab === 'visitors' ? 'text-slate-800' : 'text-slate-400'
               }`}
@@ -1508,7 +1492,7 @@ const MatrimonialHomePage = () => {
               {visitsTab === 'visitors' && <div className="absolute bottom-0 inset-x-0 h-0.5 bg-rose-500" />}
             </button>
             <button
-              onClick={() => setVisitsTab('visited')}
+              onClick={() => nav.setList('visited')}
               className={`flex-1 py-3.5 text-center text-[12px] font-extrabold tracking-wider uppercase relative ${
                 visitsTab === 'visited' ? 'text-slate-800' : 'text-slate-400'
               }`}
@@ -1787,7 +1771,7 @@ const MatrimonialHomePage = () => {
 
                           {/* Cancel visited */}
                           <button
-                            onClick={(e) => { e.stopPropagation(); setCurrentSubView(null); }}
+                            onClick={(e) => { e.stopPropagation(); nav.goBack(); }}
                             className="flex flex-col items-center gap-1.5 cursor-pointer active:scale-95 transition-transform"
                           >
                             <div className="w-12 h-12 rounded-full flex items-center justify-center bg-black/40 backdrop-blur-xs text-white hover:bg-black/50 transition-all">
@@ -1814,7 +1798,7 @@ const MatrimonialHomePage = () => {
       {currentSubView === 'contacts' && isLocked('contactDetailsAccess') && (
         <div className="flex-1 flex flex-col bg-slate-50 overflow-hidden font-sans">
           <div className="bg-white/80 backdrop-blur-xl border-b border-purple-100/30 px-4 h-14 flex items-center gap-3 shrink-0">
-            <button onClick={() => setCurrentSubView(null)} className="w-8 h-8 rounded-xl bg-gray-50 flex items-center justify-center text-slate-800">
+            <button onClick={() => nav.goBack()} className="w-8 h-8 rounded-xl bg-gray-50 flex items-center justify-center text-slate-800">
               <ArrowLeft size={18} strokeWidth={2.5} />
             </button>
             <h1 className="text-[17px] font-bold text-text-primary tracking-tight">Contact Views</h1>
@@ -1832,7 +1816,7 @@ const MatrimonialHomePage = () => {
         <div className="flex-1 flex flex-col bg-slate-50 overflow-hidden font-sans">
           {/* Header Bar — Glass morphism */}
           <div className="bg-white/80 backdrop-blur-xl border-b border-purple-100/30 px-4 h-14 flex items-center gap-3 sticky top-0 z-35 shrink-0 shadow-[0_2px_12px_rgba(244,63,94,0.02)]">
-            <button onClick={() => setCurrentSubView(null)} className="w-8 h-8 rounded-xl bg-gray-50 flex items-center justify-center text-slate-800 hover:bg-rose-50 hover:text-rose-600 transition-colors press-scale">
+            <button onClick={() => nav.goBack()} className="w-8 h-8 rounded-xl bg-gray-50 flex items-center justify-center text-slate-800 hover:bg-rose-50 hover:text-rose-600 transition-colors press-scale">
               <ArrowLeft size={18} strokeWidth={2.5} />
             </button>
             <h1 className="text-[17px] font-bold text-text-primary tracking-tight">Contact Views</h1>
@@ -1841,7 +1825,7 @@ const MatrimonialHomePage = () => {
           {/* Subtabs */}
           <div className="flex border-b border-slate-100 bg-white shrink-0">
             <button
-              onClick={() => setContactsTab('contacts-i-viewed')}
+              onClick={() => nav.setList('contacts-i-viewed')}
               className={`flex-1 py-3.5 text-center text-[12px] font-extrabold tracking-wider uppercase relative ${
                 contactsTab === 'contacts-i-viewed' ? 'text-slate-800' : 'text-slate-400'
               }`}
@@ -1850,7 +1834,7 @@ const MatrimonialHomePage = () => {
               {contactsTab === 'contacts-i-viewed' && <div className="absolute bottom-0 inset-x-0 h-0.5 bg-rose-500" />}
             </button>
             <button
-              onClick={() => setContactsTab('viewed-my')}
+              onClick={() => nav.setList('viewed-my')}
               className={`flex-1 py-3.5 text-center text-[12px] font-extrabold tracking-wider uppercase relative ${
                 contactsTab === 'viewed-my' ? 'text-slate-800' : 'text-slate-400'
               }`}
@@ -1954,7 +1938,7 @@ const MatrimonialHomePage = () => {
         <div className="flex-1 flex flex-col bg-slate-50 overflow-hidden font-sans">
           {/* Header Bar — Glass morphism */}
           <div className="bg-white/80 backdrop-blur-xl border-b border-purple-100/30 px-4 h-14 flex items-center gap-3 sticky top-0 z-35 shrink-0 shadow-[0_2px_12px_rgba(244,63,94,0.02)]">
-            <button onClick={() => setCurrentSubView(null)} className="w-8 h-8 rounded-xl bg-gray-50 flex items-center justify-center text-slate-800 hover:bg-rose-50 hover:text-rose-600 transition-colors press-scale">
+            <button onClick={() => nav.goBack()} className="w-8 h-8 rounded-xl bg-gray-50 flex items-center justify-center text-slate-800 hover:bg-rose-50 hover:text-rose-600 transition-colors press-scale">
               <ArrowLeft size={18} strokeWidth={2.5} />
             </button>
             <h1 className="text-[17px] font-bold text-text-primary tracking-tight">Shortlisted</h1>
@@ -1963,7 +1947,7 @@ const MatrimonialHomePage = () => {
           {/* Subtabs */}
           <div className="flex border-b border-slate-100 bg-white shrink-0">
             <button
-              onClick={() => setShortlistTab('they-shortlisted')}
+              onClick={() => nav.setList('they-shortlisted')}
               className={`flex-1 py-3.5 text-center text-[12px] font-extrabold tracking-wider uppercase relative ${
                 shortlistTab === 'they-shortlisted' ? 'text-slate-800' : 'text-slate-400'
               }`}
@@ -1972,7 +1956,7 @@ const MatrimonialHomePage = () => {
               {shortlistTab === 'they-shortlisted' && <div className="absolute bottom-0 inset-x-0 h-0.5 bg-rose-500" />}
             </button>
             <button
-              onClick={() => setShortlistTab('i-shortlisted')}
+              onClick={() => nav.setList('i-shortlisted')}
               className={`flex-1 py-3.5 text-center text-[12px] font-extrabold tracking-wider uppercase relative ${
                 shortlistTab === 'i-shortlisted' ? 'text-slate-800' : 'text-slate-400'
               }`}
@@ -2080,7 +2064,7 @@ const MatrimonialHomePage = () => {
           <div className="flex-1 overflow-y-auto pb-24">
             <div className="px-4 pt-3 flex items-center gap-2">
               <button
-                onClick={() => setCurrentSubView(null)}
+                onClick={() => nav.goBack()}
                 aria-label="Back to Activity"
                 className="w-8 h-8 rounded-xl bg-white border border-slate-100 flex items-center justify-center text-slate-800 hover:bg-rose-50 hover:text-rose-600 transition-colors press-scale"
               >
@@ -2168,7 +2152,7 @@ const MatrimonialHomePage = () => {
               {/* Sub tabs Accepted / Interests */}
               <div className="flex border-b border-slate-100 bg-white mb-4">
                 <button
-                  onClick={() => setMessengerTab('accepted')}
+                  onClick={() => nav.setList('accepted')}
                   className={`flex-1 py-3.5 text-center text-[12.5px] font-extrabold tracking-wide relative ${
                     messengerTab === 'accepted' ? 'text-slate-800' : 'text-slate-450'
                   }`}
@@ -2177,7 +2161,7 @@ const MatrimonialHomePage = () => {
                   {messengerTab === 'accepted' && <div className="absolute bottom-0 inset-x-0 h-0.5 bg-rose-500" />}
                 </button>
                 <button
-                  onClick={() => setMessengerTab('interests')}
+                  onClick={() => nav.setList('interests')}
                   className={`flex-1 py-3.5 text-center text-[12.5px] font-extrabold tracking-wide relative ${
                     messengerTab === 'interests' ? 'text-slate-800' : 'text-slate-450'
                   }`}
@@ -2413,13 +2397,13 @@ const MatrimonialHomePage = () => {
           initialScreen="menu"
           currentUser={currentUser}
           myProfile={myProfile}
-          onClose={() => setActiveBottomTab('matches')}
+          onClose={() => nav.openTab('matches')}
           onNavigateToTab={(tab) => {
-            if (tab === 'home') setActiveBottomTab('matches');
+            if (tab === 'home') nav.openTab('matches');
             else if (tab === 'search') navigate('/member/matrimonial/search');
             else if (tab === 'shortlist') navigate('/member/matrimonial/shortlist');
-            else if (tab === 'messages') setActiveBottomTab('messenger');
-            else if (tab === 'profile') setActiveBottomTab('my-profile');
+            else if (tab === 'messages') nav.openTab('messenger');
+            else if (tab === 'profile') nav.openTab('my-profile');
           }}
         />
       )}
@@ -2428,7 +2412,7 @@ const MatrimonialHomePage = () => {
           {/* Header */}
           <div className="bg-white sticky top-0 z-40 border-b border-slate-100/80 px-4 h-15 flex items-center gap-3 shrink-0">
             <button 
-              onClick={() => setActiveBottomTab('matches')} 
+              onClick={() => nav.openTab('matches')} 
               className="p-1 active:opacity-60 text-slate-800"
             >
               <ArrowLeft size={22} />
@@ -2759,7 +2743,7 @@ const MatrimonialHomePage = () => {
               <button 
                 onClick={() => {
                   showToast('Preferences Saved! Feed matches updated. 💕');
-                  setActiveBottomTab('matches');
+                  nav.openTab('matches');
                 }}
                 className="mt-5 w-full py-3 bg-gradient-to-r from-rose-500 to-pink-500 text-white rounded-xl text-[12.5px] font-black shadow-md active:scale-95 transition-transform uppercase tracking-wider"
               >
@@ -2928,7 +2912,7 @@ const MatrimonialHomePage = () => {
 
       {/* ─── FILTERS DRAWER / SLIDE-UP MODAL ─── */}
       {isFilterDrawerOpen && (
-        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-[80] flex items-end justify-center animate-fade-in font-sans" onClick={() => setIsFilterDrawerOpen(false)}>
+        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-[80] flex items-end justify-center animate-fade-in font-sans" onClick={() => nav.goBack()}>
           <div 
             onClick={(e) => e.stopPropagation()}
             className="w-full bg-white rounded-t-3xl max-h-[85vh] flex flex-col shadow-2xl animate-slide-up border-t border-slate-100 max-w-md pb-safe"
@@ -2943,7 +2927,7 @@ const MatrimonialHomePage = () => {
                 <h3 className="text-[15px] font-black text-slate-800 uppercase tracking-wider">Refine Matches</h3>
               </div>
               <button 
-                onClick={() => setIsFilterDrawerOpen(false)}
+                onClick={() => nav.goBack()}
                 className="w-7 h-7 rounded-full bg-slate-100 flex items-center justify-center text-slate-450 hover:bg-slate-200"
               >
                 <X size={15} />
@@ -3196,7 +3180,7 @@ const MatrimonialHomePage = () => {
               </button>
               <button 
                 onClick={() => {
-                  setIsFilterDrawerOpen(false); // closing the sheet loads the filtered matches
+                  nav.goBack(); // closing the sheet loads the filtered matches
                   showToast(activeFilterCount ? 'Filters applied 🔍' : 'Showing all matches');
                 }}
                 className="flex-1 py-3 bg-rose-500 text-white rounded-xl text-[12.5px] font-black uppercase tracking-wider active:scale-95 transition-transform shadow-md shadow-rose-500/10"

@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import {
   ArrowLeft, Camera, CheckCircle, Lock, ChevronRight, ChevronLeft,
   Upload, Trash2, Star, AlertCircle, Loader2
@@ -105,7 +105,22 @@ const MatrimonialSetupPage = ({ isHub = false, onPublish }) => {
     };
   };
 
-  const [step, setStep] = useState(1);
+  // The step lives in the page address (?step=2), so the phone's Back returns to the
+  // previous step instead of leaving the form.
+  const location = useLocation();
+  const step = Math.min(STEPS.length, Math.max(1, Number(new URLSearchParams(location.search).get('step')) || 1));
+  const [finished, setFinished] = useState(false);
+  // A reload empties the form, so start again at step 1
+  useEffect(() => {
+    if (step > 1) navigate('/member/matrimonial/setup', { replace: true });
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  // After saving: first go back over the opened steps, then replace the form with
+  // Matrimonial. Back from there must not open the finished form again.
+  useEffect(() => {
+    if (!finished) return;
+    if (step > 1) navigate(1 - step);
+    else navigate('/member/matrimonial', { replace: true });
+  }, [finished, step, navigate]);
   const [isEdit, setIsEdit]   = useState(false);
   const [toast, setToast]     = useState('');
   const [photoFiles, setPhotoFiles] = useState([]);
@@ -323,7 +338,7 @@ const MatrimonialSetupPage = ({ isHub = false, onPublish }) => {
       }
       showToast(isEdit ? 'Profile updated successfully! ✅' : 'Profile published! ✅');
       if (onPublish) { onPublish(result.profile); }
-      else { setTimeout(() => navigate('/member/matrimonial'), 1200); }
+      else { setTimeout(() => setFinished(true), 1200); }
     } else {
       showToast(`Error: ${result.error}`);
     }
@@ -331,13 +346,10 @@ const MatrimonialSetupPage = ({ isHub = false, onPublish }) => {
 
   const handleNext = () => {
     if (!validateStep()) return;
-    if (step < STEPS.length) setStep(s => s + 1);
+    if (step < STEPS.length) navigate(`/member/matrimonial/setup?step=${step + 1}`);
     else handleFinish();
   };
-  const handleBack = () => {
-    if (step > 1) setStep(s => s - 1);
-    else navigate(-1);
-  };
+  const handleBack = () => navigate(-1); // previous step, or the page before the form
 
   // Photo selection (local preview before upload)
   const handlePhotoSelect = (e) => {

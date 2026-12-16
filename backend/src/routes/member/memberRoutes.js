@@ -134,4 +134,12 @@ router.use('/referral', checkModuleEnabled('referralEnabled'), referralRoutes);
 const memberAppContentRoutes = require('./memberAppContentRoutes');
 router.use('/app-content', memberAppContentRoutes);
 
+// "How to use the app" videos (Settings → How to Use the App, Home intro card)
+router.get('/app-videos', require('../../controllers/appVideoController').memberList);
+
+// Help & Support
+const supportController = require('../../controllers/supportController');
+router.get('/support', supportController.memberOverview);
+router.post('/support/requests', supportController.memberCreate);
+
 module.exports = router;

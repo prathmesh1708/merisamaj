@@ -299,6 +299,7 @@ const userSchema = new mongoose.Schema({
     canSendNotifications: { type: Boolean, default: false },
     canManageShortcuts: { type: Boolean, default: false },
     canManageAppContent: { type: Boolean, default: false },
+    canManageSupport: { type: Boolean, default: false },
     canManageSubHeads: { type: Boolean, default: false },
     canManageConfig: { type: Boolean, default: false }
   },

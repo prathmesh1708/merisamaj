@@ -5,7 +5,7 @@ import {
   UserCheck, Lock, Mail, MessageCircle, Sparkles, Heart, Bell, Settings,
   SlidersHorizontal, User, Image, FileText, HelpCircle, CreditCard,
   Building, CheckCircle2, Info, CheckSquare, Square, EyeOff, X, Users,
-  Home, PhoneCall, Phone, Upload, Trash2, Camera, Star, AlertCircle,
+  Home, Phone, Upload, Trash2, Camera, Star, AlertCircle,
   Shield, CheckCheck, Crown, ExternalLink, ChevronDown, ChevronUp, Plus
 } from 'lucide-react';
 import { matrimonialProfileService, matrimonialSubscriptionService } from '../../../../../core/api/matrimonialService';
@@ -13,6 +13,8 @@ import { useData } from '../../../context/DataProvider';
 import PlanFeaturesModal from '../../../components/common/PlanFeaturesModal';
 import { disabilityFormFromProfile, disabilityPayloadFromForm } from '../disabilityOptions';
 import DisabilityTypePicker from './DisabilityTypePicker';
+import SupportPanel from '../../../components/support/SupportPanel';
+import { useMatrimonialNav } from '../useMatrimonialNav';
 
 const toDateInputValue = (value) => {
   if (!value) return '';
@@ -54,8 +56,11 @@ export const MatrimonialVisibilityManager = ({
   // the server also overrides the matrimonial gender with the account's.
   const accountGender = normalizeGender(user?.gender);
 
-  // Current active screen in the suite
-  const [currentScreen, setCurrentScreen] = useState(initialScreen);
+  // Current screen, kept in the page address so the phone's Back goes one screen back
+  const nav = useMatrimonialNav();
+  const currentScreen = nav.screen || initialScreen;
+  const openScreen = (screen) => nav.push({ screen });
+  const closeScreen = (parent = 'menu') => nav.goBack({ screen: parent });
   const [previewTab, setPreviewTab] = useState('before'); // 'before' | 'after'
   const [locationTab, setLocationTab] = useState('cities'); // 'cities' | 'states' | 'nearby'
   const [toastMessage, setToastMessage] = useState('');
@@ -549,7 +554,7 @@ export const MatrimonialVisibilityManager = ({
         updateProfile({ name: editForm.fullName, city: editForm.city });
       }
       showToast('Matrimonial profile updated successfully! 💖');
-      setCurrentScreen('menu');
+      closeScreen();
     } catch (err) {
       const apiMsg = err.response?.data?.errors?.[0]?.msg || err.response?.data?.message;
       // Under the legal marriage age: keep the reason on screen next to the date of
@@ -604,7 +609,7 @@ export const MatrimonialVisibilityManager = ({
       });
       setMyProfile(res.data?.data?.profile || null);
       showToast('Partner preferences updated! 💍');
-      setCurrentScreen('menu');
+      closeScreen();
     } catch (err) {
       showToast(err.response?.data?.message || 'Could not update preferences');
     } finally {
@@ -627,12 +632,9 @@ export const MatrimonialVisibilityManager = ({
         }
       });
       setMyProfile(res.data?.data?.profile || null);
-      await matrimonialProfileService.updateVisibilitySettings({
-        visibleOnlyAfterAccept: settings.visibleOnlyAfterAccept
-      });
       await matrimonialProfileService.setAccountStatus(privacySettings.accountStatus);
       showToast('Privacy & Security configurations saved! 🛡️');
-      setCurrentScreen('menu');
+      closeScreen();
     } catch (err) {
       showToast(err.response?.data?.message || 'Could not update privacy settings');
     } finally {
@@ -810,7 +812,7 @@ export const MatrimonialVisibilityManager = ({
             </div>
           </div>
           <button
-            onClick={() => setCurrentScreen('visibility')}
+            onClick={() => openScreen('visibility')}
             className="p-2 text-slate-500 hover:text-rose-600 active:scale-95 transition-all"
             title="Visibility Settings"
           >
@@ -824,7 +826,7 @@ export const MatrimonialVisibilityManager = ({
           <div className="flex items-center gap-4">
             <div className="relative shrink-0">
               <div 
-                onClick={() => setCurrentScreen('photos')}
+                onClick={() => openScreen('photos')}
                 className="w-16 h-16 rounded-full overflow-hidden border-2 border-rose-500 shadow-sm cursor-pointer hover:opacity-90 active:scale-95 transition-all relative group"
               >
                 <img
@@ -880,7 +882,7 @@ export const MatrimonialVisibilityManager = ({
                     <button
                       key={item.key}
                       type="button"
-                      onClick={() => setCurrentScreen(item.screen || 'edit-profile')}
+                      onClick={() => openScreen(item.screen || 'edit-profile')}
                       className="inline-flex items-center gap-1 rounded-full border border-rose-200 bg-rose-50 px-2.5 py-1 text-[11px] font-bold text-rose-600 hover:bg-rose-100 active:scale-95 transition-all"
                     >
                       + {item.label}
@@ -894,7 +896,7 @@ export const MatrimonialVisibilityManager = ({
           </div>
 
           <button
-            onClick={() => setCurrentScreen('preview')}
+            onClick={() => openScreen('preview')}
             className="mt-4 w-full py-2.5 rounded-xl border border-rose-400 text-rose-600 hover:bg-rose-50 text-[12px] font-bold active:scale-[0.98] transition-all shadow-xs"
           >
             View Profile
@@ -905,7 +907,7 @@ export const MatrimonialVisibilityManager = ({
           <div className="bg-white rounded-3xl border border-slate-200/70 shadow-sm overflow-hidden divide-y divide-slate-100">
             {/* 1. Edit Profile */}
             <button
-              onClick={() => setCurrentScreen('edit-profile')}
+              onClick={() => openScreen('edit-profile')}
               className="w-full px-5 py-4 flex items-center justify-between hover:bg-slate-50 active:bg-slate-100 transition-colors text-left group"
             >
               <div className="flex items-center gap-3.5">
@@ -923,7 +925,7 @@ export const MatrimonialVisibilityManager = ({
 
             {/* 2. Profile Photos */}
             <button
-              onClick={() => setCurrentScreen('photos')}
+              onClick={() => openScreen('photos')}
               className="w-full px-5 py-4 flex items-center justify-between hover:bg-slate-50 active:bg-slate-100 transition-colors text-left group"
             >
               <div className="flex items-center gap-3.5">
@@ -940,7 +942,7 @@ export const MatrimonialVisibilityManager = ({
 
             {/* 3. Partner Preferences */}
             <button
-              onClick={() => setCurrentScreen('preferences')}
+              onClick={() => openScreen('preferences')}
               className="w-full px-5 py-4 flex items-center justify-between hover:bg-slate-50 active:bg-slate-100 transition-colors text-left group"
             >
               <div className="flex items-center gap-3.5">
@@ -957,7 +959,7 @@ export const MatrimonialVisibilityManager = ({
 
             {/* 4. Profile Visibility Settings */}
             <button
-              onClick={() => setCurrentScreen('visibility')}
+              onClick={() => openScreen('visibility')}
               className="w-full px-5 py-4 flex items-center justify-between hover:bg-slate-50 active:bg-slate-100 transition-colors text-left group"
             >
               <div className="flex items-center gap-3.5">
@@ -974,7 +976,7 @@ export const MatrimonialVisibilityManager = ({
 
             {/* 5. Privacy & Security */}
             <button
-              onClick={() => setCurrentScreen('privacy')}
+              onClick={() => openScreen('privacy')}
               className="w-full px-5 py-4 flex items-center justify-between hover:bg-slate-50 active:bg-slate-100 transition-colors text-left group"
             >
               <div className="flex items-center gap-3.5">
@@ -991,7 +993,7 @@ export const MatrimonialVisibilityManager = ({
 
             {/* 6. Subscription Plans */}
             <button
-              onClick={() => setCurrentScreen('subscription')}
+              onClick={() => openScreen('subscription')}
               className="w-full px-5 py-4 flex items-center justify-between hover:bg-slate-50 active:bg-slate-100 transition-colors text-left group"
             >
               <div className="flex items-center gap-3.5">
@@ -1008,7 +1010,7 @@ export const MatrimonialVisibilityManager = ({
 
             {/* 7. Help & Support */}
             <button
-              onClick={() => setCurrentScreen('help')}
+              onClick={() => openScreen('help')}
               className="w-full px-5 py-4 flex items-center justify-between hover:bg-slate-50 active:bg-slate-100 transition-colors text-left group"
             >
               <div className="flex items-center gap-3.5">
@@ -1017,7 +1019,7 @@ export const MatrimonialVisibilityManager = ({
                 </div>
                 <div>
                   <span className="text-[13.5px] font-bold text-slate-800">Help &amp; Support</span>
-                  <p className="text-[10.5px] text-slate-400">Helpline, WhatsApp chat & FAQs</p>
+                  <p className="text-[10.5px] text-slate-400">Contact us, send a message & FAQs</p>
                 </div>
               </div>
               <ChevronRight size={18} className="text-slate-400 group-hover:text-rose-600 group-hover:translate-x-0.5 transition-all" />
@@ -1045,7 +1047,7 @@ export const MatrimonialVisibilityManager = ({
         <div className="bg-white px-4 py-3.5 border-b border-slate-100 flex items-center justify-between sticky top-0 z-30">
           <div className="flex items-center gap-3">
             <button
-              onClick={() => setCurrentScreen('menu')}
+              onClick={() => closeScreen()}
               className="p-1.5 rounded-full hover:bg-slate-100 text-slate-700 active:scale-95"
             >
               <ArrowLeft size={20} />
@@ -1053,7 +1055,7 @@ export const MatrimonialVisibilityManager = ({
             <h2 className="text-[16px] font-black text-slate-800">Profile Visibility Settings</h2>
           </div>
           <button
-            onClick={() => setCurrentScreen('preview')}
+            onClick={() => openScreen('preview')}
             className="text-[12px] font-bold text-rose-600 hover:text-rose-700 flex items-center gap-1 active:scale-95 transition-all"
           >
             <Eye size={14} /> Preview
@@ -1151,7 +1153,7 @@ export const MatrimonialVisibilityManager = ({
 
                     <button
                       type="button"
-                      onClick={() => setCurrentScreen('select-communities')}
+                      onClick={() => openScreen('select-communities')}
                       className="text-[11.5px] font-bold text-rose-600 hover:text-rose-700 flex items-center gap-0.5 active:scale-95"
                     >
                       Select ({selectedOtherCommunities.length}) <ChevronRight size={14} />
@@ -1217,7 +1219,7 @@ export const MatrimonialVisibilityManager = ({
                             ...s,
                             allSubCommunities: { ...s.allSubCommunities, scope: 'selected' }
                           }));
-                          if (!(settings.allSubCommunities.selectedSubCommunities || []).length) setCurrentScreen('select-subcommunities');
+                          if (!(settings.allSubCommunities.selectedSubCommunities || []).length) openScreen('select-subcommunities');
                         }}
                         className="w-4 h-4 text-rose-600 focus:ring-rose-500 border-slate-300 shrink-0"
                       />
@@ -1232,7 +1234,7 @@ export const MatrimonialVisibilityManager = ({
                     </label>
                     <button
                       type="button"
-                      onClick={() => setCurrentScreen('select-subcommunities')}
+                      onClick={() => openScreen('select-subcommunities')}
                       className="text-[11.5px] font-bold text-rose-600 hover:text-rose-700 flex items-center gap-0.5 active:scale-95 shrink-0"
                     >
                       Selected{settings.allSubCommunities.selectedSubCommunities?.length ? ` (${settings.allSubCommunities.selectedSubCommunities.length})` : ''} <ChevronRight size={14} />
@@ -1374,7 +1376,7 @@ export const MatrimonialVisibilityManager = ({
                     {settings.selectedLocations.enabled && (
                       <button
                         type="button"
-                        onClick={() => setCurrentScreen('select-locations')}
+                        onClick={() => openScreen('select-locations')}
                         className="text-[11.5px] font-bold text-rose-600 hover:text-rose-700 mt-1.5 flex items-center gap-0.5"
                       >
                         Set Location ({settings.selectedLocations.locations.length}) &gt;
@@ -1465,7 +1467,7 @@ export const MatrimonialVisibilityManager = ({
       <div className="flex-1 flex flex-col bg-slate-50 min-h-full font-sans pb-36 overflow-y-auto">
         <div className="bg-white px-4 py-3.5 border-b border-slate-100 flex items-center justify-between sticky top-0 z-30">
           <div className="flex items-center gap-3">
-            <button onClick={() => setCurrentScreen('visibility')} className="p-1.5 rounded-full hover:bg-slate-100 text-slate-700 active:scale-95">
+            <button onClick={() => closeScreen('visibility')} className="p-1.5 rounded-full hover:bg-slate-100 text-slate-700 active:scale-95">
               <ArrowLeft size={20} />
             </button>
             <div>
@@ -1519,7 +1521,7 @@ export const MatrimonialVisibilityManager = ({
             disabled={saving}
             onClick={async () => {
               const saved = await handleSaveVisibilitySettings();
-              if (saved) setCurrentScreen('visibility');
+              if (saved) closeScreen('visibility');
             }}
             className="w-full py-3.5 bg-gradient-to-r from-rose-500 to-pink-600 text-white rounded-2xl font-black text-[14px] shadow-lg shadow-rose-500/20 active:scale-98 transition-all disabled:opacity-60 disabled:cursor-not-allowed"
           >
@@ -1536,7 +1538,7 @@ export const MatrimonialVisibilityManager = ({
         <div className="bg-white px-4 py-3.5 border-b border-slate-100 flex items-center justify-between sticky top-0 z-30">
           <div className="flex items-center gap-3">
             <button
-              onClick={() => setCurrentScreen('visibility')}
+              onClick={() => closeScreen('visibility')}
               className="p-1.5 rounded-full hover:bg-slate-100 text-slate-700 active:scale-95"
             >
               <ArrowLeft size={20} />
@@ -1598,7 +1600,7 @@ export const MatrimonialVisibilityManager = ({
                 if (selectedOtherCommunities.length > 0) {
                   setSettings(s => ({ ...s, otherCommunities: { ...s.otherCommunities, enabled: true, scope: 'selected' } }));
                 }
-                setCurrentScreen('visibility');
+                closeScreen('visibility');
               }}
               className="w-full py-3.5 bg-gradient-to-r from-rose-500 to-pink-600 text-white rounded-2xl font-black text-[14px] shadow-lg shadow-rose-500/20 active:scale-98 transition-all"
             >
@@ -1622,7 +1624,7 @@ export const MatrimonialVisibilityManager = ({
         <div className="bg-white px-4 py-3.5 border-b border-slate-100 flex items-center justify-between sticky top-0 z-30">
           <div className="flex items-center gap-3">
             <button
-              onClick={() => setCurrentScreen('visibility')}
+              onClick={() => closeScreen('visibility')}
               className="p-1.5 rounded-full hover:bg-slate-100 text-slate-700 active:scale-95"
             >
               <ArrowLeft size={20} />
@@ -1727,7 +1729,7 @@ export const MatrimonialVisibilityManager = ({
           {/* Sticky Apply Location Button */}
           <div className="pt-2">
             <button
-              onClick={() => setCurrentScreen('visibility')}
+              onClick={() => closeScreen('visibility')}
               className="w-full py-3.5 bg-gradient-to-r from-rose-500 to-pink-600 text-white rounded-2xl font-black text-[14px] shadow-lg shadow-rose-500/20 active:scale-98 transition-all"
             >
               Apply Location ({settings.selectedLocations.locations.length} Selected)
@@ -1747,7 +1749,7 @@ export const MatrimonialVisibilityManager = ({
         <div className="bg-white px-4 py-3.5 border-b border-slate-100 flex items-center justify-between sticky top-0 z-30">
           <div className="flex items-center gap-3">
             <button
-              onClick={() => setCurrentScreen('menu')}
+              onClick={() => closeScreen()}
               className="p-1.5 rounded-full hover:bg-slate-100 text-slate-700 active:scale-95"
             >
               <ArrowLeft size={20} />
@@ -2060,7 +2062,7 @@ export const MatrimonialVisibilityManager = ({
         <div className="bg-white px-4 py-3.5 border-b border-slate-100 flex items-center justify-between sticky top-0 z-30">
           <div className="flex items-center gap-3">
             <button
-              onClick={() => setCurrentScreen('menu')}
+              onClick={() => closeScreen()}
               className="p-1.5 rounded-full hover:bg-slate-100 text-slate-700 active:scale-95"
             >
               <ArrowLeft size={20} />
@@ -2193,7 +2195,7 @@ export const MatrimonialVisibilityManager = ({
 
           <button
             type="button"
-            onClick={() => setCurrentScreen('menu')}
+            onClick={() => closeScreen()}
             className="w-full py-3.5 bg-gradient-to-r from-rose-500 to-pink-600 text-white rounded-2xl font-black text-[14px] shadow-lg shadow-rose-500/20 active:scale-98 transition-all"
           >
             Done Managing Photos
@@ -2212,7 +2214,7 @@ export const MatrimonialVisibilityManager = ({
         <div className="bg-white px-4 py-3.5 border-b border-slate-100 flex items-center justify-between sticky top-0 z-30">
           <div className="flex items-center gap-3">
             <button
-              onClick={() => setCurrentScreen('menu')}
+              onClick={() => closeScreen()}
               className="p-1.5 rounded-full hover:bg-slate-100 text-slate-700 active:scale-95"
             >
               <ArrowLeft size={20} />
@@ -2384,7 +2386,7 @@ export const MatrimonialVisibilityManager = ({
         <div className="bg-white px-4 py-3.5 border-b border-slate-100 flex items-center justify-between sticky top-0 z-30">
           <div className="flex items-center gap-3">
             <button
-              onClick={() => setCurrentScreen('menu')}
+              onClick={() => closeScreen()}
               className="p-1.5 rounded-full hover:bg-slate-100 text-slate-700 active:scale-95"
             >
               <ArrowLeft size={20} />
@@ -2394,31 +2396,6 @@ export const MatrimonialVisibilityManager = ({
         </div>
 
         <div className="p-4 space-y-4 max-w-lg mx-auto w-full">
-          <div className="bg-white rounded-2xl p-4 border border-violet-200 shadow-xs">
-            <div className="flex items-start justify-between gap-3">
-              <div className="flex items-start gap-3">
-                <div className="w-9 h-9 rounded-full bg-violet-50 text-violet-600 flex items-center justify-center shrink-0">
-                  <Lock size={17} />
-                </div>
-                <div>
-                  <h4 className="text-[13px] font-bold text-slate-800">Blur My Photo Until I Accept</h4>
-                  <p className="text-[11px] text-slate-500 leading-relaxed mt-1">
-                    When on, your photo stays blurred for everyone until you accept their interest request. Profile-view credits or a subscription cannot bypass this privacy choice. After acceptance, both members can see each other’s clear photos.
-                  </p>
-                </div>
-              </div>
-              <label className="relative inline-flex items-center cursor-pointer shrink-0 mt-1">
-                <input
-                  type="checkbox"
-                  checked={settings.visibleOnlyAfterAccept}
-                  onChange={() => toggleSetting('visibleOnlyAfterAccept')}
-                  className="sr-only peer"
-                />
-                <div className="w-11 h-6 bg-slate-200 rounded-full peer peer-checked:after:translate-x-full peer-checked:bg-violet-600 after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all"></div>
-              </label>
-            </div>
-          </div>
-
           <div className="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-xs space-y-4">
             <div className="flex items-center justify-between">
               <div>
@@ -2519,7 +2496,7 @@ export const MatrimonialVisibilityManager = ({
         <div className="bg-white px-4 py-3.5 border-b border-slate-100 flex items-center justify-between sticky top-0 z-30">
           <div className="flex items-center gap-3">
             <button
-              onClick={() => setCurrentScreen('menu')}
+              onClick={() => closeScreen()}
               className="p-1.5 rounded-full hover:bg-slate-100 text-slate-700 active:scale-95"
             >
               <ArrowLeft size={20} />
@@ -2591,7 +2568,7 @@ export const MatrimonialVisibilityManager = ({
         <div className="bg-white px-4 py-3.5 border-b border-slate-100 flex items-center justify-between sticky top-0 z-30">
           <div className="flex items-center gap-3">
             <button
-              onClick={() => setCurrentScreen('menu')}
+              onClick={() => closeScreen()}
               className="p-1.5 rounded-full hover:bg-slate-100 text-slate-700 active:scale-95"
             >
               <ArrowLeft size={20} />
@@ -2604,55 +2581,7 @@ export const MatrimonialVisibilityManager = ({
           <div className="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-xs space-y-3">
             <h3 className="text-xs font-black text-rose-600 uppercase tracking-wider">Contact Assistance</h3>
 
-            <a
-              href="tel:+919876543210"
-              className="flex items-center justify-between p-3.5 rounded-2xl bg-rose-50/50 hover:bg-rose-50 border border-rose-100 text-rose-700 font-bold text-sm transition-all"
-            >
-              <div className="flex items-center gap-3">
-                <div className="w-8 h-8 rounded-full bg-rose-500 text-white flex items-center justify-center">
-                  <PhoneCall size={16} />
-                </div>
-                <div>
-                  <p className="text-xs text-rose-900 font-black">Call Matrimonial Helpline</p>
-                  <p className="text-[11px] text-rose-600 font-medium">+91 98765 43210 (10 AM - 7 PM)</p>
-                </div>
-              </div>
-              <ChevronRight size={18} />
-            </a>
-
-            <a
-              href="https://wa.me/919876543210?text=Hello%20ApniSamaj%20Support"
-              target="_blank"
-              rel="noreferrer"
-              className="flex items-center justify-between p-3.5 rounded-2xl bg-emerald-50/50 hover:bg-emerald-50 border border-emerald-100 text-emerald-700 font-bold text-sm transition-all"
-            >
-              <div className="flex items-center gap-3">
-                <div className="w-8 h-8 rounded-full bg-emerald-500 text-white flex items-center justify-center">
-                  <MessageCircle size={16} />
-                </div>
-                <div>
-                  <p className="text-xs text-emerald-900 font-black">Chat on WhatsApp</p>
-                  <p className="text-[11px] text-emerald-600 font-medium">Quick match & verification help</p>
-                </div>
-              </div>
-              <ChevronRight size={18} />
-            </a>
-
-            <a
-              href="mailto:support@merisamaj.com"
-              className="flex items-center justify-between p-3.5 rounded-2xl bg-blue-50/50 hover:bg-blue-50 border border-blue-100 text-blue-700 font-bold text-sm transition-all"
-            >
-              <div className="flex items-center gap-3">
-                <div className="w-8 h-8 rounded-full bg-blue-500 text-white flex items-center justify-center">
-                  <Mail size={16} />
-                </div>
-                <div>
-                  <p className="text-xs text-blue-900 font-black">Email Support Desk</p>
-                  <p className="text-[11px] text-blue-600 font-medium">support@merisamaj.com</p>
-                </div>
-              </div>
-              <ChevronRight size={18} />
-            </a>
+            <SupportPanel source="matrimonial" />
           </div>
 
           <div className="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-xs space-y-2.5">
@@ -2663,7 +2592,7 @@ export const MatrimonialVisibilityManager = ({
             </div>
             <div className="p-3 bg-slate-50 rounded-xl">
               <p className="text-xs font-bold text-slate-800">How do I verify with Aadhar?</p>
-              <p className="text-[11px] text-slate-500 mt-1 leading-snug">Upload your government ID card under verification to get a green tick badge.</p>
+              <p className="text-[11px] text-slate-500 mt-1 leading-snug">Open Aadhaar verification, enter your Aadhaar number and the OTP sent to your Aadhaar-linked mobile number. You then get a verified badge.</p>
             </div>
           </div>
         </div>
@@ -2680,7 +2609,7 @@ export const MatrimonialVisibilityManager = ({
       <div className="bg-white px-4 py-3.5 border-b border-slate-100 flex items-center justify-between sticky top-0 z-30">
         <div className="flex items-center gap-3">
           <button
-            onClick={() => setCurrentScreen('menu')}
+            onClick={() => closeScreen()}
             className="p-1.5 rounded-full hover:bg-slate-100 text-slate-700 active:scale-95"
           >
             <ArrowLeft size={20} />
@@ -2806,7 +2735,7 @@ export const MatrimonialVisibilityManager = ({
                   </button>
                   <button
                     type="button"
-                    onClick={() => setCurrentScreen('edit-profile')}
+                    onClick={() => openScreen('edit-profile')}
                     className="flex-1 py-3 bg-rose-500 text-white rounded-2xl font-black text-[13px] active:scale-95 transition-all shadow-md shadow-rose-500/20"
                   >
                     View Full Profile

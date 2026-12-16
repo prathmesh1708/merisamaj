@@ -137,6 +137,7 @@ exports.createAdminSubHead = async (req, res) => {
       canSendNotifications: false,
       canManageShortcuts: false,
       canManageAppContent: false,
+      canManageSupport: false,
       canManageSubHeads: false,
       canManageConfig: false
     };

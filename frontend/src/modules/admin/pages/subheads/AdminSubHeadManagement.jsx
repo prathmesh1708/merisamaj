@@ -64,6 +64,7 @@ const PERMISSION_CATEGORIES = [
       { key: 'canViewReports', label: 'Reports & Analytics', desc: 'Can export reports and view business intelligence' },
       { key: 'canManageShortcuts', label: 'App Shortcuts & Icons', desc: 'Can configure mobile app quick links' },
       { key: 'canManageAppContent', label: 'User App Edits & CMS', desc: 'Can update promotional banners and notices' },
+      { key: 'canManageSupport', label: 'Help & Support', desc: 'Can read and answer members’ help messages and edit support contact details' },
       { key: 'canManageSubHeads', label: 'Sub-Head Management', desc: 'Can view and administer other sub-heads' },
       { key: 'canManageConfig', label: 'System Configuration', desc: 'Can edit platform settings and API keys' }
     ]

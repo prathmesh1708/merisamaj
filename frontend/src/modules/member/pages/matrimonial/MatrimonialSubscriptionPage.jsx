@@ -515,7 +515,7 @@ const MatrimonialSubscriptionPage = () => {
                   <h3 className="text-[17px] font-black text-slate-900">Subscription Activated! 🎉</h3>
                   <p className="text-[12px] text-slate-400 mt-1.5 font-semibold px-4">Your Premium Matrimonial plan is now active.</p>
                 </div>
-                <button onClick={() => { setShowCheckout(false); navigate('/member/matrimonial'); }}
+                <button onClick={() => { setShowCheckout(false); navigate('/member/matrimonial', { replace: true }); }}
                   className="px-8 py-3 bg-rose-500 text-white rounded-xl text-[13px] font-black shadow-sm active:scale-95">
                   Start Matching →
                 </button>

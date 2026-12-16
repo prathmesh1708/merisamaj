@@ -1,13 +1,14 @@
 import React, { useState, useEffect } from 'react';
 import { Outlet, NavLink, useNavigate, useLocation } from 'react-router-dom';
 import { 
-  LayoutDashboard, Users, Heart, Calendar, Settings, LogOut, Menu, X, Shield, ShieldAlert, Send, Search, Building2, CreditCard, Globe, ChevronDown, ChevronUp, Network, Briefcase, HeartHandshake, Megaphone, Landmark, Flame, Crown, CheckSquare, BarChart3, Gift, Sparkles, LayoutTemplate, User, KeyRound
+  LayoutDashboard, Users, Heart, Calendar, Settings, LogOut, Menu, X, Shield, ShieldAlert, Send, Search, Building2, CreditCard, Globe, ChevronDown, ChevronUp, Network, Briefcase, HeartHandshake, Megaphone, Landmark, Flame, Crown, CheckSquare, BarChart3, Gift, Sparkles, LayoutTemplate, User, KeyRound, LifeBuoy
 } from 'lucide-react';
 import { useData } from '../../member/context/DataProvider';
 import { Avatar } from '../../member/components/common/Avatar';
 import { useAdminAuth } from '../auth/useAdminAuth';
 import { NotificationBell } from '../../member/components/layout/NotificationBell';
 import { getCommunityRequestCount } from '../services/communityService';
+import { supportService } from '../services/supportService';
 import LanguageSwitcher from '../../../core/i18n/LanguageSwitcher';
 
 export const AdminLayout = () => {
@@ -46,6 +47,20 @@ export const AdminLayout = () => {
     if (!permKey) return true;
     return adminPermissions[permKey] === true;
   };
+
+  // Unanswered Help & Support messages — red badge, refreshed like the one above
+  const canManageSupport = isModuleAllowed('canManageSupport');
+  const [supportCount, setSupportCount] = useState(0);
+  useEffect(() => {
+    if (!canManageSupport) return undefined;
+    let cancelled = false;
+    const load = () => supportService.openCount()
+      .then(n => { if (!cancelled) setSupportCount(n); })
+      .catch(() => {});
+    load();
+    window.addEventListener('support-requests:changed', load);
+    return () => { cancelled = true; window.removeEventListener('support-requests:changed', load); };
+  }, [location.pathname, canManageSupport]);
 
   const navigationConfig = [
     {
@@ -240,6 +255,13 @@ export const AdminLayout = () => {
           icon: Send,
           permKey: 'canSendNotifications'
         },
+        {
+          name: 'Help & Support',
+          path: '/admin/support',
+          icon: LifeBuoy,
+          permKey: 'canManageSupport',
+          badge: supportCount > 0 ? supportCount : null
+        },
         { 
           name: 'App Shortcuts & Icons', 
           path: '/admin/shortcuts', 
@@ -252,7 +274,8 @@ export const AdminLayout = () => {
           permKey: 'canManageAppContent',
           children: [
             { name: 'App Content & Appearance', path: '/admin/user-app-edits' },
-            { name: 'Success Stories', path: '/admin/user-app-edits', search: '?tab=stories&storyManager=matrimonial' }
+            { name: 'Success Stories', path: '/admin/user-app-edits', search: '?tab=stories&storyManager=matrimonial' },
+            { name: 'App Videos (How to use)', path: '/admin/app-videos' }
           ]
         },
         { 

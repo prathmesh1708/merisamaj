@@ -13,6 +13,7 @@ import { CityLandscape } from '../../components/common/CityLandscape';
 import { mockAdmins as mockAdminsRaw } from '../../data/mockUsers';
 import ReferAndEarnBanner from './ReferAndEarnBanner';
 import DynamicPromoSlider from './DynamicPromoSlider';
+import HowToUseIntroCard from './HowToUseIntroCard';
 import donationService from '../../../../core/api/donationService';
 import { notificationService, successStoryService } from '../../../../core/api/matrimonialService';
 import { axiosPrivate } from '../../../../core/api/axiosPrivate';
@@ -933,6 +934,9 @@ const HomePage = () => {
       )}
       {/* ─── DYNAMIC PROMOTIONAL & ANNOUNCEMENT SLIDING BANNERS ─── */}
       <DynamicPromoSlider customBanners={homepageContentSettings?.promotionalBanners} />
+
+      {/* ─── "Watch how the app works" (admin's Home intro video, new members, once) ─── */}
+      <HowToUseIntroCard joinedAt={currentUser?.createdAt || currentUser?.joinedAt} />
 
       {/* ─── TODAY'S UPDATES SECTION ─── */}
       {showTodayUpdates && (

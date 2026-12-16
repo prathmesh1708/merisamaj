@@ -103,6 +103,10 @@ router.use('/shortcuts', authorizeAdminModule('canManageShortcuts'), adminShortc
 // User App Edits & Customization Routes
 const adminAppContentRoutes = require('./adminAppContentRoutes');
 router.use('/user-app-edits', authorizeAdminModule('canManageAppContent'), adminAppContentRoutes);
+// "How to use the app" videos
+router.use('/app-videos', authorizeAdminModule('canManageAppContent'), require('./adminAppVideoRoutes'));
+// Help & Support: members' messages and the contact details they see
+router.use('/support', authorizeAdminModule('canManageSupport'), require('./adminSupportRoutes'));
 
 // Platform-tier Community Plans (member cap, storage cap, module access per community)
 const adminCommunityPlanRoutes = require('./adminCommunityPlanRoutes');

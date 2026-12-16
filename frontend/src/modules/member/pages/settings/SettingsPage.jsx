@@ -1,13 +1,14 @@
 import React, { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { 
   ArrowLeft, Sparkles, ShieldCheck, ChevronRight, User, Users, Briefcase, 
-  Package, Globe, Lock, Bell, Shield, Info, LogOut, Gift, Check, X, Moon, Sun, Send, Languages
+  Package, Globe, Lock, Bell, Shield, Info, LogOut, Gift, Check, X, Moon, Sun, Languages, PlayCircle
 } from 'lucide-react';
 import { useData } from '../../context/DataProvider';
 import { appSubscriptionService, matrimonialModerationService } from '../../../../core/api/matrimonialService';
 import { Avatar } from '../../components/common/Avatar';
 import LanguageSwitcher from '../../../../core/i18n/LanguageSwitcher';
+import SupportPanel from '../../components/support/SupportPanel';
 
 export const SettingsPage = () => {
   const navigate = useNavigate();
@@ -105,14 +106,14 @@ export const SettingsPage = () => {
   // Privacy Settings Modal State
   const [showPrivacyModal, setShowPrivacyModal] = useState(false);
   
-  // Preferences settings modal states & support form state
+  // Preferences settings modal states
   const [showNotificationsModal, setShowNotificationsModal] = useState(false);
   const [showLanguageModal, setShowLanguageModal] = useState(false);
   const [showThemeModal, setShowThemeModal] = useState(false);
-  const [showHelpModal, setShowHelpModal] = useState(false);
+  // ?help=1: opened from a "Support replied to you" notification
+  const [searchParams] = useSearchParams();
+  const [showHelpModal, setShowHelpModal] = useState(() => searchParams.get('help') === '1');
   const [showAboutModal, setShowAboutModal] = useState(false);
-  const [supportMessage, setSupportMessage] = useState('');
-  const [supportSubmitted, setSupportSubmitted] = useState(false);
   const [theme, setTheme] = useState(() => localStorage.getItem('theme') || 'light');
 
   useEffect(() => {
@@ -193,20 +194,6 @@ export const SettingsPage = () => {
     setShowPrivacyModal(false);
   };
 
-  const handleSupportSubmit = (e) => {
-    e.preventDefault();
-    if (supportMessage.trim()) {
-      setSupportSubmitted(true);
-      setTimeout(() => {
-        setSupportSubmitted(false);
-        setSupportMessage('');
-        setShowHelpModal(false);
-      }, 2000);
-    }
-  };
-
-
-  
   return (
     <div className="min-h-screen bg-slate-50/70 pb-20 font-sans select-none">
       {/* Header Bar — Glass morphism */}
@@ -461,6 +448,23 @@ export const SettingsPage = () => {
             <div className="px-4.5 py-3 bg-purple-50/50 border-b border-purple-100/40">
               <span className="text-[10px] font-extrabold uppercase tracking-wider text-purple-900/70">Support & Info</span>
             </div>
+
+            {/* Action: How to Use the App (videos the admin added) */}
+            <button
+              onClick={() => navigate('/member/how-to-use')}
+              className="w-full flex items-center justify-between p-3.5 hover:bg-purple-50/30 transition-colors text-left group"
+            >
+              <div className="flex items-center gap-3">
+                <div className="w-9 h-9 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center shrink-0 border border-rose-100">
+                  <PlayCircle size={18} />
+                </div>
+                <div>
+                  <span className="text-[13px] font-extrabold text-slate-800 group-hover:text-purple-700 transition-colors block">How to Use the App</span>
+                  <span className="text-[10.5px] font-semibold text-slate-400 mt-0.5 block leading-none">Watch short video guides</span>
+                </div>
+              </div>
+              <ChevronRight size={16} className="text-slate-400 group-hover:text-purple-600 transition-colors" />
+            </button>
 
             {/* Action: Help & Support */}
             <button 
@@ -911,37 +915,22 @@ export const SettingsPage = () => {
               </button>
             </div>
 
-            {supportSubmitted ? (
-              <div className="py-8 flex flex-col items-center justify-center text-center animate-scale-in">
-                <div className="w-12 h-12 bg-emerald-50 rounded-full flex items-center justify-center text-emerald-500 border border-emerald-100 shadow-sm mb-3">
-                  <Check size={24} />
-                </div>
-                <h4 className="font-bold text-[15px] text-slate-700">Ticket Submitted</h4>
-                <p className="text-[12px] text-slate-500 mt-1 max-w-[220px]">Our support team will contact you shortly.</p>
-              </div>
-            ) : (
-              <form onSubmit={handleSupportSubmit} className="space-y-4">
-                <div className="space-y-1">
-                  <label className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">How can we help you?</label>
-                  <textarea 
-                    rows={4}
-                    placeholder="Describe your issue or feedback in detail..."
-                    value={supportMessage}
-                    onChange={(e) => setSupportMessage(e.target.value)}
-                    className="w-full bg-slate-50 border border-slate-200 rounded-2xl p-3 text-[13px] font-medium outline-none focus:border-brand-primary focus:ring-4 focus:ring-purple-50 transition-all resize-none"
-                    required
-                  />
-                </div>
-
-                <button 
-                  type="submit"
-                  className="w-full py-3 bg-brand-primary text-white rounded-xl text-[14px] font-bold hover:bg-brand-dark flex items-center justify-center gap-1.5 shadow-md shadow-brand-primary/10"
-                >
-                  <Send size={15} />
-                  Submit Request
-                </button>
-              </form>
-            )}
+            <div className="space-y-4">
+              {/* Many questions are answered in the video guides */}
+              <button
+                type="button"
+                onClick={() => { setShowHelpModal(false); navigate('/member/how-to-use'); }}
+                className="w-full flex items-center gap-3 p-3 rounded-2xl bg-rose-50/70 border border-rose-100 text-left active:scale-[0.99] transition-transform"
+              >
+                <PlayCircle size={22} className="text-rose-600 shrink-0" />
+                <span className="flex-1 min-w-0">
+                  <span className="block text-[13px] font-extrabold text-slate-800">Watch video guides</span>
+                  <span className="block text-[11px] font-semibold text-slate-500">See how to use the app before writing to us</span>
+                </span>
+                <ChevronRight size={16} className="text-rose-400 shrink-0" />
+              </button>
+              <SupportPanel />
+            </div>
           </div>
         </div>
       )}

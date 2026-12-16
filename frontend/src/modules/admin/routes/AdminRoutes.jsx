@@ -40,6 +40,8 @@ import AdminReportsDesk from '../pages/reports/AdminReportsDesk';
 import AdminReferralManagement from '../pages/referral/AdminReferralManagement';
 import AdminAppShortcutsManagement from '../pages/shortcuts/AdminAppShortcutsManagement';
 import { UserAppEditsPage } from '../pages/userAppEdits/UserAppEditsPage';
+import AppVideosPage from '../pages/appVideos/AppVideosPage';
+import SupportPage from '../pages/support/SupportPage';
 import AdminSubHeadManagement from '../pages/subheads/AdminSubHeadManagement';
 import AdminProfileSettings from '../pages/profile/AdminProfileSettings';
 import AdminModulePermissions from '../pages/permissions/AdminModulePermissions';
@@ -131,6 +133,10 @@ export const AdminRoutes = () => {
 
         {/* 📱 User App Edits & CMS */}
         <Route path="user-app-edits" element={<UserAppEditsPage />} />
+        {/* 🎬 "How to use the app" videos */}
+        <Route path="app-videos" element={<AppVideosPage />} />
+        {/* 🛟 Members' help messages + support contact details */}
+        <Route path="support" element={<SupportPage />} />
 
         {/* Catch-all */}
         <Route path="*" element={<Navigate to="/admin/dashboard" replace />} />

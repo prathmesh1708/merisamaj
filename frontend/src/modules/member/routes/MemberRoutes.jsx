@@ -25,6 +25,7 @@ import EventsPage from '../pages/events/EventsPage';
 // import GroupsPage from '../pages/groups/GroupsPage';
 import NotificationsPage from '../pages/notifications/NotificationsPage';
 import SettingsPage from '../pages/settings/SettingsPage';
+import HowToUsePage from '../pages/settings/HowToUsePage';
 
 // Detail Pages (Built in Phase A)
 import CreatePostPage from '../pages/social/CreatePostPage';
@@ -156,6 +157,7 @@ export const MemberRoutes = () => {
               {/* App membership plans (PRO badge, pinned posts …) — separate from Matrimonial plans */}
               <Route path="membership" element={<AnimatedPage><AppMembershipPage /></AnimatedPage>} />
               <Route path="settings" element={<AnimatedPage><SettingsPage /></AnimatedPage>} />
+              <Route path="how-to-use" element={<AnimatedPage><HowToUsePage /></AnimatedPage>} />
               <Route path="notifications" element={<AnimatedPage><NotificationsPage /></AnimatedPage>} />
 
               {/* Referral & Rewards (Accessible by all registered members) */}
