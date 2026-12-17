@@ -101,6 +101,13 @@ router.patch('/:id/locations/:cityId/toggle', authorize('admin'), toggleLocation
 // DELETE /api/v1/admin/communities/:id/locations/:cityId   → remove (blocked while heads are assigned)
 router.delete('/:id/locations/:cityId', authorize('admin'), removeLocation);
 
+// ── A member's address: which location they are counted in ──
+const memberLocation = require('../../controllers/admin/memberLocationController');
+// GET    /api/v1/admin/communities/:id/sub-communities/:subName/members[?city=Indore] → people of one location; without city: people outside every location
+router.get('/:id/sub-communities/:subName/members', authorize('admin'), memberLocation.listMembers);
+// PATCH  /api/v1/admin/communities/:id/members/:userId/location → change the address / assign to a location
+router.patch('/:id/members/:userId/location', authorize('admin'), memberLocation.setMemberLocation);
+
 // ── Mantri Mandal (display-only committee a Head curates from existing members) ──
 // GET    /api/v1/admin/communities/:id/mantri-mandal/search?q=... → search existing members to add
 router.get('/:id/mantri-mandal/search', authorize('admin', 'head'), searchMantriMandalCandidates);

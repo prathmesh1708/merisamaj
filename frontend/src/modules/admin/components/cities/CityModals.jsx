@@ -14,7 +14,7 @@ const plainName = (name) => String(name || '').replace(/\s*\(.*\)\s*$/, '').trim
  * `optionHint(option)` shows a small note beside an option; `otherLabel` + `onOther`
  * add a last "Other" choice (e.g. to type a village name that isn't listed).
  */
-const SearchableSelect = ({ value, onChange, options, placeholder, icon: Icon, disabled, disabledText, allowCustom, emptyText, optionHint, otherLabel, onOther }) => {
+export const SearchableSelect = ({ value, onChange, options, placeholder, icon: Icon, disabled, disabledText, allowCustom, emptyText, optionHint, otherLabel, onOther }) => {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const boxRef = useRef(null);

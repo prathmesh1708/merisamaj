@@ -1,5 +1,6 @@
 import axios from 'axios';
 import { getApiUrl } from './axiosConfig';
+import { shrinkRequestImages } from '../utils/shrinkImages';
 
 const BASE_URL = getApiUrl();
 
@@ -18,7 +19,10 @@ export const axiosPrivate = axios.create({
 // Authorization header — especially important on page refresh before the React
 // auth context fully re-initializes.
 axiosPrivate.interceptors.request.use(
-  (config) => {
+  async (config) => {
+    // Photos too big for the live server are made smaller first
+    config.data = await shrinkRequestImages(config.data);
+
     // If sending FormData, delete 'Content-Type' so the browser/Axios automatically sets multipart/form-data with proper boundary
     if (config.data instanceof FormData) {
       if (config.headers) {
@@ -64,4 +68,13 @@ axiosPrivate.interceptors.request.use(
   },
   (error) => Promise.reject(error)
 );
+
+// Still too big (a video, a PDF…): nginx answers with an HTML page, so the screens had no
+// reason to show and said only "Failed to save"
+axiosPrivate.interceptors.response.use(undefined, (error) => {
+  if (error?.response?.status === 413 && !error.response.data?.message) {
+    error.response.data = { success: false, status: 'error', message: 'This file is too large to upload. Please choose a smaller one.' };
+  }
+  return Promise.reject(error);
+});
 

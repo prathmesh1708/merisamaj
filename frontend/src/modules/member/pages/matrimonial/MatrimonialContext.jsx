@@ -93,6 +93,8 @@ export const MatrimonialProvider = () => {
   // slower response must not overwrite newer filter results).
   const dashboardFiltersRef = useRef(undefined);
   const dashboardRequestRef = useRef(0);
+  const isFeedFilteredBy = useCallback(
+    (filters) => JSON.stringify(dashboardFiltersRef.current || {}) === JSON.stringify(filters), []);
   const fetchDashboard = useCallback(async (filters) => {
     if (filters !== undefined) dashboardFiltersRef.current = filters;
     const requestId = ++dashboardRequestRef.current;
@@ -362,6 +364,7 @@ export const MatrimonialProvider = () => {
     dashboard,
     dashboardLoading,
     fetchDashboard,
+    isFeedFilteredBy,
 
     // Interests
     receivedInterests,

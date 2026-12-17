@@ -5,7 +5,7 @@ import { ArrowLeft, ShieldCheck } from 'lucide-react';
 // Public page (no login needed) — app stores need a public link to it.
 // Fill in the [bracketed] values before going live; the master copy of the
 // text is the "ApniSamaj Privacy Policy" doc.
-export const POLICY_UPDATED = '23 November 2026';
+export const POLICY_UPDATED = '17 December 2026';
 const COMPANY = '[Company legal name], [registered address], India';
 const CONTACT = {
   officer: '[Grievance Officer name]',
@@ -118,6 +118,7 @@ const PrivacyPolicyPage = () => {
             ['Extra filters:', 'you can also limit viewers to Aadhaar-verified members, community-verified members, or members in selected locations.'],
             ['Photos:', 'you choose whether photos are public or private. Members without a plan that includes clear photos see a blurred version. Screenshot protection is on by default where the device supports it.'],
             ['Contact details:', 'your phone number and email are hidden by default. They are shown only after you accept an interest, or if you turn on contact sharing.'],
+            ['Aadhaar details:', 'if you verified with Aadhaar, a member you are connected with through an accepted interest sees your verified name, gender and full Aadhaar address (section 5).'],
             ['Incognito mode:', "browse without appearing in other members' visitor lists."],
             ['Activity we record:', 'profile views, visitor lists, interests sent and accepted, shortlists, blocks and reports. These run the feature and help keep members safe.'],
             ['After marriage:', 'when you mark your profile as married or close it, it is removed from search. Shared success stories appear only with your permission.']
@@ -131,8 +132,8 @@ const PrivacyPolicyPage = () => {
             ['How it works:', 'you enter your Aadhaar number. UIDAI sends an OTP to your Aadhaar-linked mobile through our verification partner, QuickeKYC. Your "Aadhaar verified" badge is given only after a successful UIDAI OTP check.'],
             ['What we keep:', 'your verified name, the date of verification, the last 4 digits of your Aadhaar number, and a one-way hash of the number. We use the hash only to stop one Aadhaar from verifying more than one account.'],
             ['Sensitive details:', 'your date of birth, gender, address and UIDAI photo, if returned, are encrypted with AES-256-GCM. They are stored separately from your profile.'],
-            ['Who can see them:', 'only authorised ApniSamaj administrators. Each time an administrator opens these details, we log who, when, and from which IP address. Community Heads and other members see only your verified badge and verified name.'],
-            ['Purpose limit:', 'we use Aadhaar data only to verify your identity, never for any other purpose.']
+            ['Who can see them:', 'authorised ApniSamaj administrators; each time one opens these details, we log who, when, and from which IP address. In Matrimonial, once an interest between you and another member is accepted, that member sees your verified name, gender and full Aadhaar address. They never see your date of birth, UIDAI photo or Aadhaar number. Community Heads and all other members see only your verified badge and verified name.'],
+            ['Purpose limit:', 'we use Aadhaar data only to verify your identity and to show the details above to your accepted matrimonial matches, never for any other purpose.']
           ]} />
         </Section>
 
@@ -165,7 +166,7 @@ const PrivacyPolicyPage = () => {
 
         <Section n={8} title="Storage, security and retention">
           <P>Your data is stored on servers in [India / region], and we keep it only while your account is active or the law requires it.</P>
-          <P><strong className="text-slate-800">How we protect it.</strong> All traffic is encrypted with HTTPS. Member passwords are stored as bcrypt hashes. Sensitive Aadhaar details are encrypted with AES-256-GCM, and only authorised administrators can open them. We also use rate limits, input sanitisation, role-based access for Heads and administrators, and audit logs. No system is perfectly secure. If a breach affects your data, we will notify you and the Data Protection Board of India as the law requires.</P>
+          <P><strong className="text-slate-800">How we protect it.</strong> All traffic is encrypted with HTTPS. Member passwords are stored as bcrypt hashes. Sensitive Aadhaar details are encrypted with AES-256-GCM. They are shown only to the people listed in section 5. We also use rate limits, input sanitisation, role-based access for Heads and administrators, and audit logs. No system is perfectly secure. If a breach affects your data, we will notify you and the Data Protection Board of India as the law requires.</P>
           <Rows head={['Data', 'Kept for']} rows={[
             ['Account and profile', 'Until you delete your account'],
             ['Matrimonial profile', 'Until you delete it or your account'],

@@ -1381,7 +1381,7 @@ exports.getSubCommunityLocationBreakdown = async (req, res) => {
     const decodedSubName = decodeURIComponent(subName || '').trim();
 
     const community = await Community.findById(id)
-      .populate('cityIds', 'name state slug code isActive')
+      .populate('cityIds', 'name state district slug code isActive')
       .populate('headId', 'name email phone avatar')
       .lean();
 
@@ -1405,11 +1405,7 @@ exports.getSubCommunityLocationBreakdown = async (req, res) => {
 
     const subLower = decodedSubName.toLowerCase();
     
-    // Sub-community matching users (or all users in community if none tagged specifically)
-    const subUsers = allUsers.filter(u => 
-      u.subCommunity && u.subCommunity.trim().toLowerCase() === subLower
-    );
-    const effectiveUsers = subUsers.length > 0 ? subUsers : allUsers;
+    const effectiveUsers = membersOfSub(allUsers, decodedSubName);
 
     // Community Heads
     const communityHeads = allUsers.filter(u => 
@@ -1466,28 +1462,7 @@ exports.getSubCommunityLocationBreakdown = async (req, res) => {
     // Locations = ONLY the cities actually assigned to this community (Community.cityIds,
     // or the legacy single `city` field when no cityIds exist). Cities that members or
     // heads merely live in, and the old hard-coded showcase cities, are NOT locations.
-    const cityMap = new Map();
-    const subDoc = findSubCommunity(community, decodedSubName);
-    const scopedLists = effectiveLocationLists(community, subDoc);
-    const inactiveCityIdSet = new Set((scopedLists.inactiveCityIds || []).map(String));
-    if (Array.isArray(scopedLists.cityIds)) {
-      // Populated docs only exist on community.cityIds — look the sub's ids up there
-      const populatedById = new Map((community.cityIds || []).filter(c => c && c._id).map(c => [String(c._id), c]));
-      scopedLists.cityIds.map(c => populatedById.get(String(c._id || c))).forEach(c => {
-        if (c && c.name) {
-          const key = c.name.trim().toLowerCase();
-          cityMap.set(key, {
-            cityId: c._id,
-            name: c.name.trim(),
-            state: c.state || '',
-            isActive: c.isActive !== false && !inactiveCityIdSet.has(String(c._id))
-          });
-        }
-      });
-    }
-    if (cityMap.size === 0 && community.city && community.city.trim()) {
-      cityMap.set(community.city.trim().toLowerCase(), { cityId: null, name: community.city.trim(), state: '', isActive: true });
-    }
+    const cityMap = locationCityMap(community, decodedSubName);
 
     // People living in cities that are not (yet) a location — reported so the UI can
     // tell the admin/head instead of silently hiding them.
@@ -1502,6 +1477,7 @@ exports.getSubCommunityLocationBreakdown = async (req, res) => {
     localHeads.forEach(u => countUnlisted(u, 'localHeads'));
     localSubHeads.forEach(u => countUnlisted(u, 'localSubHeads'));
     const unlistedCities = Array.from(unlistedMap.values()).sort((a, b) => a.name.localeCompare(b.name));
+    const noAddressCount = effectiveUsers.filter(hasNoAddress).length;
 
     // Illustration types helper
     const getIllustrationType = (cityName) => {
@@ -1581,6 +1557,7 @@ exports.getSubCommunityLocationBreakdown = async (req, res) => {
         name: cityName,
         cityId: cityObj.cityId,
         state: cityObj.state,
+        district: cityObj.district,
         fullName: `${cityName} Location`,
         illustrationType: getIllustrationType(cityName),
         isActive: cityObj.isActive !== false,
@@ -1631,6 +1608,7 @@ exports.getSubCommunityLocationBreakdown = async (req, res) => {
         },
         locations,
         unlistedCities,
+        noAddressCount,
         unplacedLocalLeaders,
         allLocalHeads: localHeads.map(h => ({
           id: h._id,
@@ -2201,17 +2179,46 @@ const effectiveLocationLists = (community, sub) => ({
   cityIds: sub && Array.isArray(sub.cityIds) ? sub.cityIds : (community.cityIds || []),
   inactiveCityIds: sub && Array.isArray(sub.inactiveCityIds) ? sub.inactiveCityIds : (community.inactiveCityIds || [])
 });
-// Makes `cityName` (an existing, active City) a location of the sub-community — and of
-// the community-wide list — so a local leader appointed there shows up in the
-// location-wise view. Saves the community and returns true when something was added.
-const ensureCityIsLocation = async (community, subName, cityName) => {
-  const name = (cityName || '').trim();
-  if (!name) return false;
-  const City = mongoose.model('City');
-  const cityDoc = await City.findOne({ name: new RegExp(`^${escapeCityRegex(name)}$`, 'i'), isActive: true }).select('_id').lean();
-  if (!cityDoc) return false;
 
-  const id = String(cityDoc._id);
+/**
+ * The locations of a sub-community, by lower-case name. Members are matched to a location
+ * by their city text, so that name is the key. `community` is lean with cityIds populated.
+ */
+const locationCityMap = (community, subName) => {
+  const cityMap = new Map();
+  const lists = effectiveLocationLists(community, findSubCommunity(community, subName));
+  const inactive = new Set((lists.inactiveCityIds || []).map(String));
+  // Populated docs only exist on community.cityIds — look the sub's ids up there
+  const populatedById = new Map((community.cityIds || []).filter(c => c && c._id).map(c => [String(c._id), c]));
+  (lists.cityIds || []).map(c => populatedById.get(String(c._id || c))).forEach(c => {
+    if (!c || !c.name) return;
+    cityMap.set(c.name.trim().toLowerCase(), {
+      cityId: c._id,
+      name: c.name.trim(),
+      state: c.state || '',
+      district: c.district || '',
+      isActive: c.isActive !== false && !inactive.has(String(c._id))
+    });
+  });
+  if (cityMap.size === 0 && community.city && community.city.trim()) {
+    cityMap.set(community.city.trim().toLowerCase(), { cityId: null, name: community.city.trim(), state: '', district: '', isActive: true });
+  }
+  return cityMap;
+};
+
+/** People of a sub-community (everyone in the community when nobody is tagged with it) */
+const membersOfSub = (allUsers, subName) => {
+  const key = (subName || '').trim().toLowerCase();
+  const subUsers = allUsers.filter(u => u.subCommunity && u.subCommunity.trim().toLowerCase() === key);
+  return subUsers.length > 0 ? subUsers : allUsers;
+};
+
+/** No city saved, so they can't be counted in any location (Heads and Admins don't need one) */
+const hasNoAddress = (u) => !(u.city || '').trim() && !['head', 'admin'].includes(u.role);
+
+/** Adds a City to the sub-community's locations and the community-wide list; true when something changed */
+const attachCityAsLocation = async (community, subName, cityId) => {
+  const id = String(cityId);
   const has = (list) => (list || []).some(c => String(c._id || c) === id);
   let changed = false;
 
@@ -2219,11 +2226,11 @@ const ensureCityIsLocation = async (community, subName, cityName) => {
   if (sub) {
     ensureSubLocationLists(community);
     sub = findSubCommunity(community, sub.name);
-    if (!has(sub.cityIds)) { sub.cityIds.push(cityDoc._id); changed = true; }
+    if (!has(sub.cityIds)) { sub.cityIds.push(cityId); changed = true; }
   }
   if (!has(community.cityIds)) {
     community.cityIds = community.cityIds || [];
-    community.cityIds.push(cityDoc._id);
+    community.cityIds.push(cityId);
     changed = true;
   }
 
@@ -2234,7 +2241,23 @@ const ensureCityIsLocation = async (community, subName, cityName) => {
   return changed;
 };
 
+// Makes `cityName` (an existing, active City) a location of the sub-community — and of
+// the community-wide list — so a local leader appointed there shows up in the
+// location-wise view. Saves the community and returns true when something was added.
+const ensureCityIsLocation = async (community, subName, cityName) => {
+  const name = (cityName || '').trim();
+  if (!name) return false;
+  const City = mongoose.model('City');
+  const cityDoc = await City.findOne({ name: new RegExp(`^${escapeCityRegex(name)}$`, 'i'), isActive: true }).select('_id').lean();
+  if (!cityDoc) return false;
+  return attachCityAsLocation(community, subName, cityDoc._id);
+};
+
 exports.findSubCommunity = findSubCommunity;
+exports.locationCityMap = locationCityMap;
+exports.membersOfSub = membersOfSub;
+exports.hasNoAddress = hasNoAddress;
+exports.attachCityAsLocation = attachCityAsLocation;
 exports.effectiveLocationLists = effectiveLocationLists;
 
 // Sub-community the request targets: ?subName=… or { subName } in the body

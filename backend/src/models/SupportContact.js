@@ -1,8 +1,8 @@
 const mongoose = require('mongoose');
 
 /**
- * The contact details members see in Help & Support (one document, key 'main').
- * Set in Admin → Help & Support. An empty field is simply not shown to members.
+ * The contact details members see in Help & Support: key 'main' for the app's Settings,
+ * key 'matrimonial' for Matrimonial. Each is set on its own admin Help & Support page. An empty field is simply not shown to members.
  */
 const supportContactSchema = new mongoose.Schema(
   {

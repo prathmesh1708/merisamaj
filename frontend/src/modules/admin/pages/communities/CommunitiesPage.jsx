@@ -33,6 +33,7 @@ import { cropImageFile } from '../../../../core/components/ImageCropper';
 import ModuleAccessPicker, { saveModuleAccess } from '../../../../core/permissions/ModuleAccessPicker';
 import CommunityRequestsPanel from './CommunityRequestsPanel';
 import CommunityPeopleModal from './CommunityPeopleModal';
+import MemberLocationModal from './MemberLocationModal';
 
 // ─────────────────────────────────────────────
 // Head module permission controls (matching CommunityHeadForm)
@@ -1578,6 +1579,9 @@ const SubLocalHeadLocationWiseView = ({
   const [loadingAvailableCities, setLoadingAvailableCities] = useState(false);
   const [savingLocation, setSavingLocation] = useState(false);
   const [unlistedCities, setUnlistedCities] = useState([]);
+  const [noAddressCount, setNoAddressCount] = useState(0);
+  // Members popup: { city } = people of one location, {} = people outside every location
+  const [memberLocationModal, setMemberLocationModal] = useState(null);
   const [unplacedLeaders, setUnplacedLeaders] = useState([]);
   const [showAddGroupModal, setShowAddGroupModal] = useState(null); // holds location object
   const [newGroupName, setNewGroupName] = useState('');
@@ -1697,6 +1701,7 @@ const SubLocalHeadLocationWiseView = ({
         setStats(res.data.stats || {});
         setAllLocalHeads(res.data.allLocalHeads || []);
         setUnlistedCities(res.data.unlistedCities || []);
+        setNoAddressCount(res.data.noAddressCount || 0);
         setUnplacedLeaders(res.data.unplacedLocalLeaders || []);
       }
     } catch (err) {
@@ -2345,11 +2350,19 @@ The account is removed and can no longer log in. This cannot be undone from here
                 </div>
 
                 {/* Mint Green User Strip matching Image 2 */}
-                <div className="subcomm-users-strip">
+                <button
+                  type="button"
+                  className="subcomm-users-strip"
+                  style={{ width: '100%', cursor: loc.userCount ? 'pointer' : 'default' }}
+                  disabled={!loc.userCount}
+                  title={loc.userCount ? `See the members of ${loc.name} and change their address or location` : undefined}
+                  onClick={() => setMemberLocationModal({ city: loc.name })}
+                >
                   <span className="users-icon">👥</span>
                   <span className="users-count-bold">{(loc.userCount || 0).toLocaleString()}</span>
                   <span className="users-label">Total Users ({loc.name})</span>
-                </div>
+                  {loc.userCount > 0 && <span style={{ textDecoration: 'underline' }}>Edit</span>}
+                </button>
 
                 {/* Action Buttons: Edit, Deactivate, Delete */}
                 <div className="subcomm-card-action-bar">
@@ -2377,8 +2390,9 @@ The account is removed and can no longer log in. This cannot be undone from here
       )}
 
       {/* People in cities that are not a location of this community yet */}
-      {!loading && unlistedCities.length > 0 && (
-        <div style={{ margin: '16px 0 0', padding: '12px 16px', background: '#fffbeb', border: '1.5px solid #fde68a', borderRadius: '14px', fontSize: '0.8rem', color: '#92400e' }}>
+      {!loading && (unlistedCities.length > 0 || noAddressCount > 0) && (
+        <div style={{ margin: '16px 0 0', padding: '12px 16px', background: '#fffbeb', border: '1.5px solid #fde68a', borderRadius: '14px', fontSize: '0.8rem', color: '#92400e', display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '10px 16px' }}>
+          <div style={{ flex: '1 1 320px', minWidth: 0 }}>
           <strong>Not shown above:</strong>{' '}
           {unlistedCities.map(c => {
             const parts = [];
@@ -2386,8 +2400,16 @@ The account is removed and can no longer log in. This cannot be undone from here
             if (c.localHeads) parts.push(`${c.localHeads} Local Head${c.localHeads === 1 ? '' : 's'}`);
             if (c.localSubHeads) parts.push(`${c.localSubHeads} Sub-Head${c.localSubHeads === 1 ? '' : 's'}`);
             return `${c.name} (${parts.join(', ')})`;
-          }).join(' • ')}
-          {' '}— add the city as a location to manage them here.
+          }).concat(noAddressCount > 0 ? [`No address saved (${noAddressCount} member${noAddressCount === 1 ? '' : 's'})`] : []).join(' • ')}
+          {' '}— their city is not one of the locations above.
+          </div>
+          <button
+            type="button"
+            onClick={() => setMemberLocationModal({})}
+            style={{ padding: '9px 16px', borderRadius: '10px', border: 'none', background: '#d97706', color: '#fff', fontWeight: 800, fontSize: '0.8rem', cursor: 'pointer', whiteSpace: 'nowrap' }}
+          >
+            📍 Edit address / Assign location
+          </button>
         </div>
       )}
 
@@ -2422,6 +2444,17 @@ The account is removed and can no longer log in. This cannot be undone from here
             ))}
           </div>
         </div>
+      )}
+
+      {memberLocationModal && (
+        <MemberLocationModal
+          communityId={commId}
+          subName={subName}
+          city={memberLocationModal.city}
+          locations={locations}
+          onChanged={() => { fetchLocationData(); if (onRefreshCommunities) onRefreshCommunities(); }}
+          onClose={() => setMemberLocationModal(null)}
+        />
       )}
 
       {/* Bottom Large "+ Add New Location" Button matching Image 2 */}

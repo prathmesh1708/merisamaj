@@ -27,13 +27,14 @@ const TONES = {
 
 /**
  * Help & Support content: the contact details the admin set, a message box that goes to
- * Admin → Help & Support, and the member's earlier messages with the replies.
- * Used in Settings and Matrimonial settings.
- * source: 'app' | 'matrimonial' (where the member wrote from).
+ * the admin, the member's earlier messages with the replies, and the admin's FAQs.
+ * source: 'app' (Settings) | 'matrimonial' (Matrimonial settings). The two are separate:
+ * own contact details, own messages, own admin page.
  */
 const SupportPanel = ({ source = 'app' }) => {
   const [contact, setContact] = useState(EMPTY_CONTACT);
   const [requests, setRequests] = useState([]);
+  const [faqs, setFaqs] = useState([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
   const [message, setMessage] = useState('');
@@ -43,16 +44,17 @@ const SupportPanel = ({ source = 'app' }) => {
 
   useEffect(() => {
     let cancelled = false;
-    axiosPrivate.get('/member/support')
+    axiosPrivate.get('/member/support', { params: { source } })
       .then((res) => {
         if (cancelled) return;
         setContact({ ...EMPTY_CONTACT, ...(res.data?.data?.contact || {}) });
         setRequests(res.data?.data?.requests || []);
+        setFaqs(res.data?.data?.faqs || []);
       })
       .catch(() => { if (!cancelled) setLoadError('Contact details could not be loaded. You can still send a message below.'); })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
-  }, []);
+  }, [source]);
 
   const submit = async (e) => {
     e.preventDefault();
@@ -144,6 +146,18 @@ const SupportPanel = ({ source = 'app' }) => {
                   <p className="text-[13px] text-slate-700 whitespace-pre-line break-words mt-0.5">{reply.text}</p>
                 </div>
               ))}
+            </div>
+          ))}
+        </div>
+      )}
+
+      {faqs.length > 0 && (
+        <div className="space-y-2 pt-1">
+          <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Frequently asked questions</p>
+          {faqs.map((f, i) => (
+            <div key={i} className="p-3 bg-slate-50 rounded-xl">
+              <p className="text-[12.5px] font-bold text-slate-800 break-words">{f.question}</p>
+              <p className="text-[12px] text-slate-500 mt-1 leading-snug whitespace-pre-line break-words">{f.answer}</p>
             </div>
           ))}
         </div>

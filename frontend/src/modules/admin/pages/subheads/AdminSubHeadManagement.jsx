@@ -32,7 +32,7 @@ const PERMISSION_CATEGORIES = [
     icon: Layers,
     color: 'from-purple-500/20 to-pink-500/20 text-purple-400',
     permissions: [
-      { key: 'canManageMatrimonial', label: 'Matrimonial Desk', desc: 'Can moderate matrimonial profiles and stories' },
+      { key: 'canManageMatrimonial', label: 'Matrimonial Desk', desc: 'Can moderate matrimonial profiles and stories, and answer matrimonial help messages' },
       { key: 'canManageEvents', label: 'Event Management', desc: 'Can manage platform events, bookings and RSVPs' },
       { key: 'canManageProfessionals', label: 'Professional Directory', desc: 'Can approve and manage verified professionals' },
       { key: 'canManageDonations', label: 'Global Donations', desc: 'Can manage donation campaigns and disbursements' },
@@ -64,7 +64,7 @@ const PERMISSION_CATEGORIES = [
       { key: 'canViewReports', label: 'Reports & Analytics', desc: 'Can export reports and view business intelligence' },
       { key: 'canManageShortcuts', label: 'App Shortcuts & Icons', desc: 'Can configure mobile app quick links' },
       { key: 'canManageAppContent', label: 'User App Edits & CMS', desc: 'Can update promotional banners and notices' },
-      { key: 'canManageSupport', label: 'Help & Support', desc: 'Can read and answer members’ help messages and edit support contact details' },
+      { key: 'canManageSupport', label: 'Help & Support (User Profile)', desc: 'Can read and answer help messages sent from the user profile and edit its contact details' },
       { key: 'canManageSubHeads', label: 'Sub-Head Management', desc: 'Can view and administer other sub-heads' },
       { key: 'canManageConfig', label: 'System Configuration', desc: 'Can edit platform settings and API keys' }
     ]

@@ -6,7 +6,7 @@ const { matchAadhaar } = require('../utils/aadhaarSerializer');
 /**
  * "Aadhaar Verified Details" for a matrimonial profile owner, for a viewer whose
  * interest with them was ACCEPTED (the caller must check that). Returns null when the
- * owner has not verified Aadhaar. Only name, gender and district + state leave here
+ * owner has not verified Aadhaar. Only name, gender and address leave here
  * (utils/aadhaarSerializer.matchAadhaar); the decrypted record is not passed on.
  */
 const aadhaarDetailsForMatch = async (ownerUserId) => {

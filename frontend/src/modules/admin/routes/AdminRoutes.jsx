@@ -136,7 +136,8 @@ export const AdminRoutes = () => {
         {/* 🎬 "How to use the app" videos */}
         <Route path="app-videos" element={<AppVideosPage />} />
         {/* 🛟 Members' help messages + support contact details */}
-        <Route path="support" element={<SupportPage />} />
+        <Route path="support" element={<SupportPage key="app" />} />
+        <Route path="matrimonial-support" element={<SupportPage key="matrimonial" source="matrimonial" />} />
 
         {/* Catch-all */}
         <Route path="*" element={<Navigate to="/admin/dashboard" replace />} />

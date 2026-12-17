@@ -21,6 +21,8 @@ const findDuplicateCity = async ({ name, state, district, excludeId }) => {
   return City.findOne(query).select('name district').lean();
 };
 
+exports.findDuplicateCity = findDuplicateCity;
+
 const duplicateMessage = (dup, state) => (dup.district
   ? `${dup.name} is already registered in ${dup.district} district (${state}).`
   : `${dup.name} is already registered in ${state} without a district — edit that city and set its district instead.`);

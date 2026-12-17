@@ -147,19 +147,21 @@ const chatSocketService = (io) => {
         // Joining delivers everything; it only counts as "seen" (blue ticks) when the
         // chat is actually on screen — not when the app is in the background.
         await markMessagesDelivered(conversationId, userId);
-        socket.to(`conv:${conversationId}`).emit('chat:messages_delivered', {
+        // One-to-one chats: also tell the other person's own room. They may be looking at
+        // their chat list (not inside this chat), and the ticks there must change too.
+        const oneToOne = !['group', 'community'].includes(conversation.type);
+        const rooms = [
+          `conv:${conversationId}`,
+          ...(oneToOne ? conversation.participants.map(p => `user:${p}`) : [])
+        ];
+        socket.to(rooms).emit('chat:messages_delivered', {
           conversationId,
           userId
         });
         if (visible === false) return;
 
         await markConversationSeen(conversationId, userId);
-        io.to(`conv:${conversationId}`).emit('chat:messages_seen', {
-          conversationId,
-          seenBy: userId,
-          userId
-        });
-        io.to(`user:${userId}`).emit('chat:messages_seen', {
+        io.to([...rooms, `user:${userId}`]).emit('chat:messages_seen', {
           conversationId,
           seenBy: userId,
           userId

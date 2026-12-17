@@ -22,12 +22,13 @@ import { publicAppUrl } from '../../../../core/utils/publicUrl';
 import PhotoGuard from '../../../../core/components/PhotoGuard';
 
 // ─── Info Row ──────────────────────────────────────────────────────────────────
-const InfoRow = ({ label, value, icon: Icon }) => (
+// `personal`: names and addresses are never sent to the Hindi translator
+const InfoRow = ({ label, value, icon: Icon, personal }) => (
   <div className="flex items-start gap-3 py-2.5">
     {Icon && <Icon size={14} className="text-rose-400 shrink-0 mt-0.5" />}
     <div className="flex-1 min-w-0">
       <p className="text-[10.5px] text-slate-400 font-semibold uppercase tracking-wider">{label}</p>
-      <p className="text-[13px] font-bold text-slate-800 mt-0.5">{value || 'Not specified'}</p>
+      <p translate={personal ? 'no' : undefined} className={`text-[13px] font-bold text-slate-800 mt-0.5 break-words ${personal ? 'notranslate' : ''}`}>{value || 'Not specified'}</p>
     </div>
   </div>
 );
@@ -580,19 +581,19 @@ View plans?`)) navigate('/member/matrimonial/subscription');
               </SectionCard>
             )}
 
-            {/* Sent only after an accepted interest: name, gender, district + state */}
+            {/* Sent only after an accepted interest: name, gender, full address */}
             {'aadhaarDetails' in profile && (
               <SectionCard title="Aadhaar Verified Details" icon={ShieldCheck}>
                 {profile.aadhaarDetails ? (
                   <>
                     <div className="grid grid-cols-2 gap-x-4">
-                      <InfoRow label="Aadhaar Verified Name" value={profile.aadhaarDetails.verifiedName} />
+                      <InfoRow label="Aadhaar Verified Name" value={profile.aadhaarDetails.verifiedName} personal={!!profile.aadhaarDetails.verifiedName} />
                       <InfoRow label="Gender" value={profile.aadhaarDetails.gender || 'Not available'} />
-                      <InfoRow label="Address" value={profile.aadhaarDetails.location || 'Not available'} />
                     </div>
+                    <InfoRow label="Address" value={profile.aadhaarDetails.address || 'Not available'} personal={!!profile.aadhaarDetails.address} />
                     <p className="mt-1 text-[10.5px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-100 rounded-xl px-3 py-2 flex items-start gap-1.5">
                       <ShieldCheck size={12} className="shrink-0 mt-[1px]" />
-                      Verified with Aadhaar OTP (UIDAI). Only district and state of the address are shown.
+                      Verified with Aadhaar OTP (UIDAI). Shown only to accepted matches — please keep it private.
                     </p>
                   </>
                 ) : (

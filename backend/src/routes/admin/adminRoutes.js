@@ -106,7 +106,9 @@ router.use('/user-app-edits', authorizeAdminModule('canManageAppContent'), admin
 // "How to use the app" videos
 router.use('/app-videos', authorizeAdminModule('canManageAppContent'), require('./adminAppVideoRoutes'));
 // Help & Support: members' messages and the contact details they see
-router.use('/support', authorizeAdminModule('canManageSupport'), require('./adminSupportRoutes'));
+router.use('/support', authorizeAdminModule('canManageSupport'), require('./adminSupportRoutes')('app'));
+// The same for Matrimonial, managed by the people who run the matrimonial desk
+router.use('/matrimonial-support', authorizeAdminModule('canManageMatrimonial'), require('./adminSupportRoutes')('matrimonial'));
 
 // Platform-tier Community Plans (member cap, storage cap, module access per community)
 const adminCommunityPlanRoutes = require('./adminCommunityPlanRoutes');

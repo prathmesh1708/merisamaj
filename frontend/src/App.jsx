@@ -43,7 +43,7 @@ const AppContent = () => {
         <ScrollToTop />
         <FloatingLanguageSwitcher />
         <Routes>
-          {/* Default entry → splash screen, which then opens the "Login as" chooser */}
+          {/* Default entry: logo splash + intro on a new install, otherwise straight to Home / Login */}
           <Route path="/" element={<Navigate to="/member/splash" replace />} />
 
           {/* Single entry: login as Member / Local Head / Community Head */}

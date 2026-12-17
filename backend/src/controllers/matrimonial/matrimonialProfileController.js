@@ -440,8 +440,8 @@ exports.getUserProfile = async (req, res) => {
     const profileData = theySentMe
       ? buildReceivedInterestProfile(profile, { canViewPhotos })
       : buildProfileForViewer(profile, { isConnected: !!acceptedInterest, features, canViewPhotos });
-    // "Aadhaar Verified Details" (name, gender, district + state) only once the interest
-    // is accepted (user's choice, 2026-12-04); null = owner not Aadhaar-verified
+    // "Aadhaar Verified Details" (name, gender, full address) only once the interest
+    // is accepted (user's choice, 2026-12-17); null = owner not Aadhaar-verified
     if (acceptedInterest && !profileOwnerUserId.equals(viewerId)) {
       profileData.aadhaarDetails = await require('../../services/aadhaarMatchService')
         .aadhaarDetailsForMatch(profileOwnerUserId)

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   ArrowLeft, Eye, ShieldCheck, MapPin, Search, Check, ChevronRight,
@@ -13,6 +13,7 @@ import { useData } from '../../../context/DataProvider';
 import PlanFeaturesModal from '../../../components/common/PlanFeaturesModal';
 import { disabilityFormFromProfile, disabilityPayloadFromForm } from '../disabilityOptions';
 import DisabilityTypePicker from './DisabilityTypePicker';
+import MoreDetailsScreen from './MoreDetailsScreen';
 import SupportPanel from '../../../components/support/SupportPanel';
 import { useMatrimonialNav } from '../useMatrimonialNav';
 
@@ -41,7 +42,8 @@ const normalizeMarital = value => {
   return /^(single|unmarried)$/i.test(v) ? 'Never Married' : v;
 };
 
-export const MatrimonialVisibilityManager = ({
+const MatrimonialScreens = ({
+  showToast,
   onClose,
   initialScreen = 'menu', // 'menu' | 'visibility' | 'select-communities' | 'select-locations' | 'preview' | 'edit-profile' | 'photos' | 'preferences' | 'privacy' | 'subscription' | 'help'
   currentUser: propUser,
@@ -63,7 +65,6 @@ export const MatrimonialVisibilityManager = ({
   const closeScreen = (parent = 'menu') => nav.goBack({ screen: parent });
   const [previewTab, setPreviewTab] = useState('before'); // 'before' | 'after'
   const [locationTab, setLocationTab] = useState('cities'); // 'cities' | 'states' | 'nearby'
-  const [toastMessage, setToastMessage] = useState('');
   
   // Search states
   const [communitySearch, setCommunitySearch] = useState('');
@@ -171,10 +172,6 @@ export const MatrimonialVisibilityManager = ({
   // Shown under Date of Birth when the server refuses the save for the legal marriage age
   const [dobError, setDobError] = useState('');
 
-  const showToast = (msg) => {
-    setToastMessage(msg);
-    setTimeout(() => setToastMessage(''), 3000);
-  };
 
   // Real matrimonial plans (created by the Admin) for the Subscription Plans screen
   const [realPlans, setRealPlans] = useState([]);
@@ -1027,12 +1024,6 @@ export const MatrimonialVisibilityManager = ({
           </div>
         </div>
 
-        {/* Floating Toast Notification */}
-        {toastMessage && (
-          <div className="fixed top-5 left-1/2 -translate-x-1/2 bg-slate-900/95 backdrop-blur-sm text-white text-[12.5px] font-black px-5 py-3 rounded-full shadow-lg z-50 animate-bounce-in border border-white/10">
-            {toastMessage}
-          </div>
-        )}
       </div>
     );
   }
@@ -1743,7 +1734,24 @@ export const MatrimonialVisibilityManager = ({
   // ─────────────────────────────────────────────────────────────────────────────
   // SCREEN: EDIT PROFILE (In-App Direct Biodata Editor)
   // ─────────────────────────────────────────────────────────────────────────────
-  if (currentScreen === 'edit-profile') {
+  // "Add More Details": opened from Edit Profile, whose unsaved changes stay in editForm
+  if (currentScreen === 'more-details' && myProfile) {
+    return (
+      <MoreDetailsScreen
+        profile={myProfile}
+        user={user}
+        showToast={showToast}
+        onBack={() => closeScreen('edit-profile')}
+        onSaved={(saved) => {
+          if (saved) setMyProfile(saved);
+          showToast('Details saved successfully! 💖');
+          closeScreen('edit-profile');
+        }}
+      />
+    );
+  }
+
+  if (currentScreen === 'edit-profile' || currentScreen === 'more-details') {
     return (
       <div className="flex-1 flex flex-col bg-slate-50 min-h-full font-sans pb-36 overflow-y-auto">
         <div className="bg-white px-4 py-3.5 border-b border-slate-100 flex items-center justify-between sticky top-0 z-30">
@@ -1760,11 +1768,10 @@ export const MatrimonialVisibilityManager = ({
 
         <form onSubmit={handleSaveProfileForm} className="p-4 space-y-4 max-w-lg mx-auto w-full">
           {/* Add More Details — the rest of the profile shown to matches (religion, horoscope,
-              family, lifestyle, career) is filled on the full details page. At the top so it
-              is seen first (it used to be a separate menu row and a card at the very bottom). */}
+              family, habits). Only fields that are not on this page: see MoreDetailsScreen. */}
           <button
             type="button"
-            onClick={() => navigate('/member/matrimonial/setup')}
+            onClick={() => (myProfile ? openScreen('more-details') : showToast('Please save your profile details first.'))}
             className="w-full text-left bg-gradient-to-r from-rose-50 to-pink-50 border border-rose-200 rounded-2xl p-4 flex items-center gap-3 active:scale-[0.99] transition-transform shadow-xs"
           >
             <div className="w-9 h-9 rounded-xl bg-white border border-rose-100 text-rose-600 flex items-center justify-center shrink-0">
@@ -1773,7 +1780,7 @@ export const MatrimonialVisibilityManager = ({
             <div className="flex-1 min-w-0">
               <span className="block text-[13.5px] font-black text-rose-700">Add More Details</span>
               <span className="block text-[11px] text-rose-900/70 font-semibold mt-0.5 leading-relaxed">
-                Religion, mother tongue, rashi & star, company, father's & mother's occupation, brothers & sisters, family type & values, smoking & drinking
+                Religion, mother tongue, rashi & star, college, designation & company, parents' occupation, brothers & sisters, family type & values, smoking & drinking
               </span>
             </div>
             <ChevronRight size={18} className="text-rose-400 shrink-0" />
@@ -2583,18 +2590,6 @@ export const MatrimonialVisibilityManager = ({
 
             <SupportPanel source="matrimonial" />
           </div>
-
-          <div className="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-xs space-y-2.5">
-            <h3 className="text-xs font-black text-slate-800 uppercase tracking-wider">Frequently Asked Questions</h3>
-            <div className="p-3 bg-slate-50 rounded-xl">
-              <p className="text-xs font-bold text-slate-800">How does photo blur work?</p>
-              <p className="text-[11px] text-slate-500 mt-1 leading-snug">When Visibility restriction is on, members only see your blurred photo until you accept their interest request.</p>
-            </div>
-            <div className="p-3 bg-slate-50 rounded-xl">
-              <p className="text-xs font-bold text-slate-800">How do I verify with Aadhar?</p>
-              <p className="text-[11px] text-slate-500 mt-1 leading-snug">Open Aadhaar verification, enter your Aadhaar number and the OTP sent to your Aadhaar-linked mobile number. You then get a verified badge.</p>
-            </div>
-          </div>
         </div>
       </div>
     );
@@ -2766,5 +2761,28 @@ export const MatrimonialVisibilityManager = ({
         )}
       </div>
     </div>
+  );
+};
+
+/** The screens plus their message bar, which is shown on every screen (it used to be on the menu only) */
+export const MatrimonialVisibilityManager = (props) => {
+  const [toastMessage, setToastMessage] = useState('');
+  const timerRef = useRef(null);
+  const showToast = useCallback((msg) => {
+    clearTimeout(timerRef.current);
+    setToastMessage(msg);
+    timerRef.current = setTimeout(() => setToastMessage(''), 3000);
+  }, []);
+  useEffect(() => () => clearTimeout(timerRef.current), []);
+
+  return (
+    <>
+      <MatrimonialScreens {...props} showToast={showToast} />
+      {toastMessage && (
+        <div role="status" className="fixed top-5 left-1/2 -translate-x-1/2 w-max max-w-[90vw] text-center bg-slate-900/95 backdrop-blur-sm text-white text-[12.5px] font-black px-5 py-3 rounded-3xl shadow-lg z-50 animate-bounce-in border border-white/10">
+          {toastMessage}
+        </div>
+      )}
+    </>
   );
 };

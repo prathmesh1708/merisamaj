@@ -8,6 +8,12 @@ const hasStored = (...keys) => {
   try { return keys.every(k => !!localStorage.getItem(k)); } catch { return false; }
 };
 
+// Already registered / used the app on this phone: logged in (member or Head), a login
+// that can be restored, or logged out after using it. They never see the logo splash.
+const isKnownPhone = () =>
+  hasSeenIntro() || hasStored('merisamaj_user', 'merisamaj_token') || hasStored('merisamaj_has_session')
+  || hasStored('head_has_session', 'head_auth_token');
+
 // This is the start of the USER app: a logged-in person always lands in the user app.
 // The Admin and Head panels open only from their own addresses (/admin, /head), even when
 // this browser is also logged into them.
@@ -42,13 +48,14 @@ const SplashScreen = () => {
   const { auth } = useAuth();
   const [phase, setPhase] = useState('splash'); // 'splash' | 'language' | 'onboarding'
   const [currentSlide, setCurrentSlide] = useState(0);
-  const [splashDone, setSplashDone] = useState(false);
-
-  // Returning users only see the logo briefly; a new install sees it a little longer
+  // The logo splash is only for a new install; everyone else goes straight on
+  const [showLogo] = useState(() => !isKnownPhone());
+  const [splashDone, setSplashDone] = useState(!showLogo);
   useEffect(() => {
-    const timer = setTimeout(() => setSplashDone(true), hasSeenIntro() ? 900 : 2200);
+    if (!showLogo) return undefined;
+    const timer = setTimeout(() => setSplashDone(true), 2200);
     return () => clearTimeout(timer);
-  }, []);
+  }, [showLogo]);
 
   useEffect(() => {
     if (phase !== 'splash' || !splashDone || !auth.isInitialized) return;
@@ -56,6 +63,7 @@ const SplashScreen = () => {
     // 1. Still logged in → straight to Home (or the panel / setup step they belong to)
     if (auth.isAuthenticated && auth.user) {
       try { localStorage.removeItem('merisamaj_just_registered'); } catch { /* storage unavailable */ }
+      markIntroSeen(); // after a logout they go to Login, not through the new-install screens
       navigate(homeFor(auth.user), { replace: true });
       return;
     }
@@ -63,7 +71,7 @@ const SplashScreen = () => {
     if (hasStored('head_has_session', 'head_auth_token')) { navigate('/member/home', { replace: true }); return; }
 
     // 2. Logged out on a phone that has used the app before → Login
-    if (hasChosenLanguage() && hasSeenIntro()) { navigate('/login', { replace: true }); return; }
+    if (hasSeenIntro()) { navigate('/login', { replace: true }); return; }
 
     // 3. First time (new install): language → intro slides → Login
     setPhase(hasChosenLanguage() ? 'onboarding' : 'language');
@@ -73,6 +81,15 @@ const SplashScreen = () => {
     markIntroSeen();
     navigate('/login');
   };
+
+  if (phase === 'splash' && !showLogo) {
+    // Usually gone at once; stays only while a saved login is being restored
+    return (
+      <div className="h-screen w-full flex items-center justify-center bg-surface">
+        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-brand-primary" />
+      </div>
+    );
+  }
 
   if (phase === 'splash') {
     return (

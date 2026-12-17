@@ -8,7 +8,7 @@ import { Avatar } from '../../member/components/common/Avatar';
 import { useAdminAuth } from '../auth/useAdminAuth';
 import { NotificationBell } from '../../member/components/layout/NotificationBell';
 import { getCommunityRequestCount } from '../services/communityService';
-import { supportService } from '../services/supportService';
+import { supportService, matrimonialSupportService } from '../services/supportService';
 import LanguageSwitcher from '../../../core/i18n/LanguageSwitcher';
 
 export const AdminLayout = () => {
@@ -48,19 +48,25 @@ export const AdminLayout = () => {
     return adminPermissions[permKey] === true;
   };
 
-  // Unanswered Help & Support messages — red badge, refreshed like the one above
+  // Unanswered Help & Support messages (user profile / Matrimonial) — red badges,
+  // refreshed like the one above
   const canManageSupport = isModuleAllowed('canManageSupport');
+  const canManageMatrimonial = isModuleAllowed('canManageMatrimonial');
   const [supportCount, setSupportCount] = useState(0);
+  const [matrimonialSupportCount, setMatrimonialSupportCount] = useState(0);
   useEffect(() => {
-    if (!canManageSupport) return undefined;
     let cancelled = false;
-    const load = () => supportService.openCount()
-      .then(n => { if (!cancelled) setSupportCount(n); })
+    const loadInto = (service, setCount) => service.openCount()
+      .then(n => { if (!cancelled) setCount(n); })
       .catch(() => {});
+    const load = () => {
+      if (canManageSupport) loadInto(supportService, setSupportCount);
+      if (canManageMatrimonial) loadInto(matrimonialSupportService, setMatrimonialSupportCount);
+    };
     load();
     window.addEventListener('support-requests:changed', load);
     return () => { cancelled = true; window.removeEventListener('support-requests:changed', load); };
-  }, [location.pathname, canManageSupport]);
+  }, [location.pathname, canManageSupport, canManageMatrimonial]);
 
   const navigationConfig = [
     {
@@ -132,13 +138,15 @@ export const AdminLayout = () => {
           name: 'Platform Matrimonial', 
           icon: Heart,
           permKey: 'canManageMatrimonial',
+          badge: matrimonialSupportCount > 0 ? matrimonialSupportCount : null,
           children: [
             { name: 'Overview', path: '/admin/matrimonial', search: '?tab=overview' },
             { name: 'Profiles Directory', path: '/admin/matrimonial', search: '?tab=directory' },
             { name: 'Moderation Queue', path: '/admin/matrimonial', search: '?tab=moderation' },
             { name: 'Reports & Complaints', path: '/admin/matrimonial', search: '?tab=reports' },
             { name: 'Match Analytics', path: '/admin/matrimonial', search: '?tab=analytics' },
-            { name: 'Settings', path: '/admin/matrimonial', search: '?tab=settings' }
+            { name: 'Settings', path: '/admin/matrimonial', search: '?tab=settings' },
+            { name: 'Help & Support', path: '/admin/matrimonial-support', badge: matrimonialSupportCount > 0 ? matrimonialSupportCount : null }
           ]
         },
         { 
@@ -370,7 +378,7 @@ export const AdminLayout = () => {
                       className="mr-3 transition-colors"
                       style={{ color: isParentActive ? '#ffffff' : 'rgba(255,255,255,0.75)' }}
                     />
-                    <span className="text-[13px] tracking-wide">{item.name}</span>
+                    <span className="text-[13px] tracking-wide text-left">{item.name}</span>
                   </div>
                   
                   <div className="flex items-center gap-1.5">
@@ -394,7 +402,7 @@ export const AdminLayout = () => {
                           key={child.name}
                           to={`${child.path}${child.search || ''}`}
                           onClick={isMobile ? () => setIsMobileOpen(false) : undefined}
-                          className={`block py-1.5 px-2.5 text-[12.5px] transition-colors rounded-lg ${
+                          className={`flex items-center justify-between py-1.5 px-2.5 text-[12.5px] transition-colors rounded-lg ${
                             isChildActive ? 'font-bold' : 'hover:bg-white/5 font-medium'
                           }`}
                           style={isChildActive ? {
@@ -405,6 +413,7 @@ export const AdminLayout = () => {
                           }}
                         >
                           {child.name}
+                          {child.badge && <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-rose-500 text-white">{child.badge}</span>}
                         </NavLink>
                       );
                     })}

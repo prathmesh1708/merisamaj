@@ -639,7 +639,7 @@ const VerificationStep = ({ isFaceVerified, setIsFaceVerified, isAadharVerified,
             <div className="flex items-start gap-2 bg-emerald-50 rounded-2xl p-3 border border-emerald-100">
               <ShieldCheck size={15} className="text-emerald-600 shrink-0 mt-0.5" />
               <p className="text-[11px] text-emerald-800 font-semibold leading-relaxed">
-                We use your Aadhaar <strong>only to verify your name</strong>. Other members will see only your verified name.
+                We use your Aadhaar <strong>to verify your identity</strong>. Other members see only your verified name. In Matrimonial, members whose interest is accepted also see your <strong>gender and full Aadhaar address</strong>.
               </p>
             </div>
             <div>

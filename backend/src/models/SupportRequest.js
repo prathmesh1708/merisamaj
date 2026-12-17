@@ -2,7 +2,8 @@ const mongoose = require('mongoose');
 
 /**
  * A message a member sent from Help & Support. The admin reads, answers and closes it
- * in Admin → Help & Support. Replies are shown to the member in the same Help window.
+ * on the admin Help & Support page of its source (app / matrimonial). Replies are shown
+ * to the member in the same Help window.
  */
 const SUPPORT_SOURCES = ['app', 'matrimonial'];
 
@@ -29,8 +30,7 @@ const supportRequestSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
-supportRequestSchema.index({ status: 1, createdAt: -1 });
+supportRequestSchema.index({ source: 1, status: 1, createdAt: -1 });
 supportRequestSchema.index({ userId: 1, createdAt: -1 });
 
 module.exports = mongoose.model('SupportRequest', supportRequestSchema);
-module.exports.SUPPORT_SOURCES = SUPPORT_SOURCES;

@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useRef, useEffect, useCallback } from 'react';
+import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import { InterestProfileCard } from './components/InterestProfileCard';
 import { useNavigate } from 'react-router-dom';
 import {
@@ -12,6 +12,8 @@ import {
 import { useData } from '../../context/DataProvider';
 import { useMatrimonial } from './MatrimonialContext';
 import { useMatrimonialNav } from './useMatrimonialNav';
+import { loadMatchFilters, saveMatchFilters } from './matchFilters';
+import { useMatrimonialConversations, previewOf } from './useMatrimonialConversations';
 import { matrimonialChatService, matrimonialProfileService, matrimonialMarriageService, matrimonialShortlistService, matrimonialModerationService } from '../../../../core/api/matrimonialService';
 import ReopenProfileSheet from './components/ReopenProfileSheet';
 import PlanLockScreen from './components/PlanLockScreen';
@@ -116,7 +118,7 @@ const MatrimonialHomePage = () => {
   const { currentUser, updateProfile, markModuleAsVisited } = useData();
   const { onlineUsers = [] } = useMatrimonialChat(currentUser?._id || currentUser?.id);
   const {
-    dashboard, dashboardLoading, fetchDashboard,
+    dashboard, dashboardLoading, fetchDashboard, isFeedFilteredBy,
     myProfile, fetchMyProfile, isLocked,
     receivedInterests, sentInterests, acceptedInterests, interestsLoading,
     fetchInterests,
@@ -224,10 +226,20 @@ const MatrimonialHomePage = () => {
   }, [locallySentIds, sentInterests, acceptedInterests]);
 
   const [expandedId, setExpandedId] = useState(null);
+  // Match filters as this member left them (see matchFilters.js)
+  const [filterOwner] = useState(() => currentUser?._id || currentUser?.id);
+  const [savedFilters] = useState(() => loadMatchFilters(filterOwner));
   // Quick-filter pills, several at once. Community pills add up (My Community +
   // Other Communities = both); Verified / Just Joined / Manglik / Nearby narrow.
   // Empty = "All matches".
-  const [activePills, setActivePills] = useState([]);
+  const [chosenPills, setActivePills] = useState(savedFilters.pills);
+  // Community choices are a plan feature. A remembered one must not keep narrowing the
+  // feed after the plan no longer shows it (the member couldn't see or undo it).
+  const planFeatures = dashboard?.subscription?.features;
+  const canPickCommunities = !dashboard || planFeatures?.communityFilter === true || planFeatures?.allSubCommunitiesAccess === true;
+  const activePills = chosenPills.filter(key =>
+    (key !== 'my_subcommunity' || canPickCommunities) &&
+    (key !== 'other_community' || dashboard?.subscription?.canSeeOtherCommunities !== false));
   const hasPill = (key) => activePills.includes(key);
   const [searchText, setSearchText] = useState('');
   const [isSearchOpen, setIsSearchOpen] = useState(false);
@@ -236,13 +248,13 @@ const MatrimonialHomePage = () => {
   // Community Scope & Filter States
   // Filter sheet "Which members to see" — the same three choices as the profile
   // visibility screen (my sub-community / other sub-communities / other communities)
-  const [seeOwnSub, setSeeOwnSub] = useState(true);
-  const [seeSiblings, setSeeSiblings] = useState(true);
-  const [siblingMode, setSiblingMode] = useState('all'); // 'all' | 'selected'
-  const [siblingPick, setSiblingPick] = useState([]);
-  const [seeOther, setSeeOther] = useState(true);
-  const [otherMode, setOtherMode] = useState('all'); // 'all' | 'selected'
-  const [otherPick, setOtherPick] = useState([]);
+  const [seeOwnSub, setSeeOwnSub] = useState(savedFilters.seeOwnSub);
+  const [seeSiblings, setSeeSiblings] = useState(savedFilters.seeSiblings);
+  const [siblingMode, setSiblingMode] = useState(savedFilters.siblingMode); // 'all' | 'selected'
+  const [siblingPick, setSiblingPick] = useState(savedFilters.siblingPick);
+  const [seeOther, setSeeOther] = useState(savedFilters.seeOther);
+  const [otherMode, setOtherMode] = useState(savedFilters.otherMode); // 'all' | 'selected'
+  const [otherPick, setOtherPick] = useState(savedFilters.otherPick);
   const [otherOptions, setOtherOptions] = useState(null); // [{ name, count }] once loaded
   const toggleIn = (list, value) => (list.includes(value) ? list.filter(v => v !== value) : [...list, value]);
 
@@ -410,20 +422,30 @@ const MatrimonialHomePage = () => {
   // Messenger layout state
   const messengerTab = nav.list || 'accepted'; // 'accepted' | 'interests'
   const [onlyInterestsWithMsgs, setOnlyInterestsWithMsgs] = useState(false);
-  const [conversations, setConversations] = useState([]);
-  const [conversationsLoading, setConversationsLoading] = useState(false);
+  const {
+    conversations, loading: conversationsLoading,
+    unreadTotal: chatUnread, refresh: refreshConversations
+  } = useMatrimonialConversations();
 
   // Advanced Filter state. AGE_LIMITS is the full slider range = no age filter
   // (the top end means "60 and above").
   const AGE_LIMITS = { min: 18, max: 60 };
-  const [ageRange, setAgeRange] = useState(AGE_LIMITS);
-  const [selectedMaritalStatus, setSelectedMaritalStatus] = useState('All');
-  const [selectedDiet, setSelectedDiet] = useState('All');
-  const [selectedDisability, setSelectedDisability] = useState('Any'); // 'Any' | 'No' | 'Yes' (filtered on the server)
-  const [verifiedOnlyFilter, setVerifiedOnlyFilter] = useState(false);
-  const [withPhotoOnlyFilter, setWithPhotoOnlyFilter] = useState(false);
+  const [ageRange, setAgeRange] = useState({ min: savedFilters.ageMin, max: savedFilters.ageMax });
+  const [selectedMaritalStatus, setSelectedMaritalStatus] = useState(savedFilters.maritalStatus);
+  const [selectedDiet, setSelectedDiet] = useState(savedFilters.diet);
+  const [selectedDisability, setSelectedDisability] = useState(savedFilters.disability); // 'Any' | 'No' | 'Yes' (filtered on the server)
+  const [verifiedOnlyFilter, setVerifiedOnlyFilter] = useState(savedFilters.verifiedOnly);
+  const [withPhotoOnlyFilter, setWithPhotoOnlyFilter] = useState(savedFilters.withPhotoOnly);
   // Only members who confirmed their Aadhaar with the UIDAI OTP
-  const [aadhaarOnlyFilter, setAadhaarOnlyFilter] = useState(false);
+  const [aadhaarOnlyFilter, setAadhaarOnlyFilter] = useState(savedFilters.aadhaarOnly);
+  useEffect(() => {
+    saveMatchFilters(filterOwner, {
+      pills: chosenPills, seeOwnSub, seeSiblings, siblingMode, siblingPick, seeOther, otherMode, otherPick,
+      ageMin: ageRange.min, ageMax: ageRange.max, maritalStatus: selectedMaritalStatus, diet: selectedDiet,
+      disability: selectedDisability, verifiedOnly: verifiedOnlyFilter, withPhotoOnly: withPhotoOnlyFilter, aadhaarOnly: aadhaarOnlyFilter
+    });
+  }, [filterOwner, chosenPills, seeOwnSub, seeSiblings, siblingMode, siblingPick, seeOther, otherMode, otherPick,
+    ageRange, selectedMaritalStatus, selectedDiet, selectedDisability, verifiedOnlyFilter, withPhotoOnlyFilter, aadhaarOnlyFilter]);
 
 
   // Sub-communities of the member's own community, loaded fresh each time the filter opens
@@ -629,6 +651,9 @@ const MatrimonialHomePage = () => {
   const pillOwnSub = !anyCommunityPill || hasPill('my_community') || hasPill('my_subcommunity');
   const pillSiblings = !anyCommunityPill || hasPill('my_community');
   const pillOther = !anyCommunityPill || hasPill('other_community');
+  const showOwn = !canPickCommunities || seeOwnSub;
+  const showSiblings = !canPickCommunities || (seeSiblings && (siblingMode === 'all' || siblingPick.length > 0));
+  const showOthers = !canPickCommunities || (seeOther && (otherMode === 'all' || otherPick.length > 0));
   const serverFilterKey = JSON.stringify({
     maritalStatus: selectedMaritalStatus !== 'All' ? selectedMaritalStatus : undefined,
     diet: selectedDiet !== 'All' ? selectedDiet : undefined,
@@ -644,30 +669,25 @@ const MatrimonialHomePage = () => {
     disability: selectedDisability !== 'Any' ? selectedDisability.toLowerCase() : undefined,
     q: debouncedSearch || undefined,
     // "Which members to see" ('selected' with nothing picked shows none of that group)
-    showOwnSub: !seeOwnSub || !pillOwnSub ? '0' : undefined,
-    showSiblings: !seeSiblings || !pillSiblings || (siblingMode === 'selected' && !siblingPick.length) ? '0' : undefined,
-    siblingSubs: seeSiblings && siblingMode === 'selected' && siblingPick.length ? siblingPick.join(',') : undefined,
-    showOther: !seeOther || !pillOther || (otherMode === 'selected' && !otherPick.length) ? '0' : undefined,
-    otherCommunities: seeOther && otherMode === 'selected' && otherPick.length ? otherPick.join(',') : undefined
+    showOwnSub: !showOwn || !pillOwnSub ? '0' : undefined,
+    showSiblings: !showSiblings || !pillSiblings ? '0' : undefined,
+    siblingSubs: canPickCommunities && seeSiblings && siblingMode === 'selected' && siblingPick.length ? siblingPick.join(',') : undefined,
+    showOther: !showOthers || !pillOther ? '0' : undefined,
+    otherCommunities: canPickCommunities && seeOther && otherMode === 'selected' && otherPick.length ? otherPick.join(',') : undefined
   });
   // One request when the filter sheet closes (not one per slider step while it's open).
-  // The first load is done by the context.
-  const lastServerFilterKey = useRef(JSON.stringify({}));
+  // Compared with what the shared feed was last loaded with, so coming back from a
+  // profile keeps the filtered feed and a refresh loads it with the remembered filters.
   useEffect(() => {
     if (isFilterDrawerOpen) return;
-    if (serverFilterKey === lastServerFilterKey.current) return;
-    lastServerFilterKey.current = serverFilterKey;
-    fetchDashboard(JSON.parse(serverFilterKey));
-  }, [serverFilterKey, isFilterDrawerOpen, fetchDashboard]);
-  // Leaving the page: the shared feed goes back to unfiltered for next time
-  useEffect(() => () => {
-    if (lastServerFilterKey.current !== JSON.stringify({})) fetchDashboard({});
-  }, [fetchDashboard]);
+    const filters = JSON.parse(serverFilterKey);
+    if (!isFeedFilteredBy(filters)) fetchDashboard(filters);
+  }, [serverFilterKey, isFilterDrawerOpen, fetchDashboard, isFeedFilteredBy]);
   const activeFilterCount = [
     selectedMaritalStatus !== 'All', selectedDiet !== 'All', selectedDisability !== 'Any',
     verifiedOnlyFilter, withPhotoOnlyFilter, aadhaarOnlyFilter,
     ageRange.min > AGE_LIMITS.min || ageRange.max < AGE_LIMITS.max,
-    !seeOwnSub || !seeSiblings || !seeOther || siblingMode === 'selected' || otherMode === 'selected'
+    canPickCommunities && (!seeOwnSub || !seeSiblings || !seeOther || siblingMode === 'selected' || otherMode === 'selected')
   ].filter(Boolean).length;
 
   // Other communities for the "Selected communities" chooser — loaded the first time
@@ -728,35 +748,10 @@ const MatrimonialHomePage = () => {
     [visited, toVisitCard]
   );
 
-  // Fetch conversations when messenger tab opens
+  // The chat list updates live; opening the Chat tab also reloads it quietly
   useEffect(() => {
-    if (activeBottomTab === 'messenger') {
-      const fetchConvs = async () => {
-        setConversationsLoading(true);
-        try {
-          const res = await matrimonialChatService.getConversations();
-          setConversations(res.data.data.conversations || []);
-        } catch (err) {
-          console.error(err);
-        } finally {
-          setConversationsLoading(false);
-        }
-      };
-      fetchConvs();
-    }
-  }, [activeBottomTab]);
-
-  // Unread matrimonial messages, for the Chat tab badge.
-  const [chatUnread, setChatUnread] = useState(0);
-  useEffect(() => {
-    matrimonialChatService.getConversations()
-      .then(res => {
-        const list = res.data?.data?.conversations || [];
-        const me = currentUser?._id;
-        setChatUnread(list.reduce((sum, c) => sum + (Number(c.unreadCount?.[me]) || 0), 0));
-      })
-      .catch(() => {});
-  }, [currentUser?._id, activeBottomTab]);
+    if (activeBottomTab === 'messenger') refreshConversations();
+  }, [activeBottomTab, refreshConversations]);
 
   // Listener for simulated interest acceptance event
   useEffect(() => {
@@ -767,7 +762,7 @@ const MatrimonialHomePage = () => {
     return () => window.removeEventListener('matrimonialInterestAccepted', handleAccepted);
   }, []);
 
-  // Same header (avatar, "My matches", interests, settings, Upgrade) on every tab
+  // Same header (avatar, "My matches", settings, Upgrade) on every tab
   const renderMatrimonialHeaderMain = () => (
     <>
                 <div className="flex items-center gap-2.5 min-w-0">
@@ -802,18 +797,6 @@ const MatrimonialHomePage = () => {
                 </div>
                 
                 <div className="flex items-center gap-1.5 shrink-0">
-                  <button
-                    className="text-slate-700 active:scale-95 transition-transform relative p-1"
-                    title="Interests received"
-                    onClick={() => navigate('/member/matrimonial/interests')}
-                  >
-                    <Mail size={21} className="stroke-[1.8]" />
-                    {receivedCount > 0 && (
-                      <span className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] px-1 bg-rose-500 text-white text-[10px] font-bold rounded-full flex items-center justify-center border-2 border-white">
-                        {receivedCount > 9 ? '9+' : receivedCount}
-                      </span>
-                    )}
-                  </button>
                   <button
                     className="text-slate-700 hover:text-rose-600 active:scale-95 transition-transform p-1"
                     title="Matrimonial settings"
@@ -1398,10 +1381,8 @@ const MatrimonialHomePage = () => {
 
               {/* Dynamic list rendering or Spotlight fallback */}
               {activeList.length > 0 ? (
-                <div
-                  className="flex gap-3 overflow-x-auto snap-x snap-mandatory scrollbar-hide -mx-4 px-4 pb-1"
-                  data-swipe-block="true"
-                >
+                // One below another: the page itself scrolls through the profiles
+                <div className="flex flex-col items-center gap-4">
                   {activeList.map(item => {
                     const otherProfile = item.senderProfile || item.receiverProfile;
                     const profileId = otherProfile?._id || item._id || item.id;
@@ -1409,7 +1390,7 @@ const MatrimonialHomePage = () => {
                     return (
                       <div
                         key={interestId}
-                        className={`snap-center shrink-0 ${activeList.length === 1 ? 'w-full' : 'w-[84%]'} max-w-[380px]`}
+                        className="w-full max-w-[380px]"
                       >
                         <InterestProfileCard
                           item={item}
@@ -2017,7 +1998,7 @@ const MatrimonialHomePage = () => {
                 </p>
 
                 <button
-                  onClick={() => navigate('/member/matrimonial/setup')}
+                  onClick={() => (myProfile ? nav.push({ tab: 'my-profile', screen: 'edit-profile' }) : navigate('/member/matrimonial/setup'))}
                   className="mt-6 text-[13px] font-black text-rose-500 hover:text-rose-600 block active:scale-95"
                 >
                   Update profile
@@ -2186,15 +2167,16 @@ const MatrimonialHomePage = () => {
                         || conv.participants?.find(p => String(p?._id || p) !== myId)
                         || conv.participants?.[0];
                       const lastMsg = conv.lastMessageId;
-                      let msgText = 'No messages yet';
-                      if (lastMsg) {
-                        msgText = lastMsg.type === 'image' ? '📸 Image' : lastMsg.type === 'deleted' ? '🗑️ This message was deleted' : lastMsg.message;
-                      }
-                      const unread = conv.unreadCount?.[currentUser?._id] || 0;
+                      const msgText = previewOf(conv);
+                      // ✓ sent · ✓✓ delivered · blue ✓✓ seen — only when the last message is mine
+                      const tick = msgText && lastMsg?.type !== 'deleted' ? conv.lastMessageStatus : null;
+                      const unread = Number(conv.unreadCount) || 0;
                       let dateStr = '';
                       if (lastMsg) {
                         const d = new Date(lastMsg.createdAt);
-                        dateStr = d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short' });
+                        dateStr = d.toDateString() === new Date().toDateString()
+                          ? d.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', hour12: true })
+                          : d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short' });
                       }
 
                       return (
@@ -2211,13 +2193,20 @@ const MatrimonialHomePage = () => {
                           <div className="flex-1 min-w-0">
                             <div className="flex justify-between items-baseline">
                               <h4 className="text-[13.5px] font-black text-slate-850 truncate">{otherUser?.name || 'Unknown User'}</h4>
-                              <span className="text-[10px] font-bold text-slate-400">{dateStr}</span>
+                              <span className={`text-[10px] font-bold shrink-0 pl-2 ${unread > 0 ? 'text-rose-500' : 'text-slate-400'}`}>{dateStr}</span>
                             </div>
-                            <div className="flex justify-between items-center mt-1">
-                              <p translate="no" className="notranslate text-[11.5px] font-semibold text-slate-500 truncate">{msgText}</p>
+                            <div className="flex justify-between items-center gap-2 mt-1">
+                              <p className={`min-w-0 flex items-center gap-1 text-[11.5px] ${unread > 0 ? 'font-extrabold text-slate-900' : 'font-semibold text-slate-500'}`}>
+                                {tick === 'seen' && <CheckCheck size={15} className="shrink-0 text-[#53bdeb]" aria-label="Seen" />}
+                                {tick === 'delivered' && <CheckCheck size={15} className="shrink-0 text-slate-400" aria-label="Delivered" />}
+                                {tick === 'sent' && <Check size={15} className="shrink-0 text-slate-400" aria-label="Sent" />}
+                                {msgText
+                                  ? <span translate="no" className="notranslate truncate">{msgText}</span>
+                                  : <span className="truncate">No messages yet</span>}
+                              </p>
                               {unread > 0 && (
-                                <span className="w-4 h-4 bg-rose-500 text-white text-[9px] font-black rounded-full flex items-center justify-center">
-                                  {unread}
+                                <span aria-label={`${unread} unread`} className="min-w-[18px] h-[18px] px-1 bg-rose-500 text-white text-[10px] font-black rounded-full flex items-center justify-center shrink-0">
+                                  {unread > 99 ? '99+' : unread}
                                 </span>
                               )}
                             </div>
