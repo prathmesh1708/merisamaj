@@ -47,8 +47,10 @@ const makeBlurredCopy = async (photoUrl) => {
  * (public ones too with includePublic, for viewers whose plan has no photo access).
  * Mutates the given objects (so the privacy builders see blurredUrl) and saves new copies.
  * Never throws: a profile whose copy can't be made simply shows no photo.
+ * waitMs: wait at most this long; copies still being made finish in the background
+ * (saved for next time) and those profiles show no photo for now.
  */
-const ensureBlurredPhotos = async (profiles, { includePublic = false } = {}) => {
+const ensureBlurredPhotos = async (profiles, { includePublic = false, waitMs = 0 } = {}) => {
   if (!cloudinaryReady()) return;
   const jobs = [];
   for (const profile of profiles || []) {
@@ -81,7 +83,11 @@ const ensureBlurredPhotos = async (profiles, { includePublic = false } = {}) => 
       if (copy) { photo.blurredUrl = copy.url; photo.blurredPublicId = copy.publicId; photo.blurLevel = BLUR_STRENGTH; }
     }));
   }
-  await Promise.all(jobs);
+  const all = Promise.all(jobs); // jobs never reject (failures resolve to null)
+  if (!waitMs || !jobs.length) return all;
+  let timer;
+  await Promise.race([all, new Promise(resolve => { timer = setTimeout(resolve, waitMs); })]);
+  clearTimeout(timer);
 };
 
 /** Delete a photo's blurred copy from Cloudinary (when the photo itself is deleted). */

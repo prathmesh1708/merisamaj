@@ -515,7 +515,9 @@ exports.searchProfiles = async (req, res) => {
       isClosed:   { $ne: true },    // Exclude married/closed profiles from matchmaking
       // ─── Exclude current user from their own search results ───────────────
       userId:     { $ne: userObjectId },
-      'profileCompletion.percentage': { $gte: completionRequired }
+      'profileCompletion.percentage': { $gte: completionRequired },
+      // A profile only goes live once it has at least one photo
+      'photos.0': { $exists: true }
     };
 
     // ─── Block Filter ────────────────────────────────────────────────────────

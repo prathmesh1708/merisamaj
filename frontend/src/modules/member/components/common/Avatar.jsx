@@ -1,6 +1,6 @@
 import React from 'react';
 
-export const Avatar = ({ initials, src, avatar, size = 'md', color, className = '' }) => {
+export const Avatar = ({ initials, src, avatar, imageUrl, size = 'md', color, className = '' }) => {
   const sizes = {
     xs: 'w-6 h-6 text-[9px]',
     sm: 'w-8 h-8 text-[11px]',
@@ -23,7 +23,7 @@ export const Avatar = ({ initials, src, avatar, size = 'md', color, className = 
   const colorIndex = initials ? initials.charCodeAt(0) % gradients.length : 0;
   const bgColor = color || gradients[colorIndex];
 
-  const imageSrc = src || avatar;
+  const imageSrc = src || avatar || imageUrl;
 
   if (imageSrc) {
     return (

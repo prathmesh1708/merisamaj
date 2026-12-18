@@ -213,7 +213,7 @@ exports.createLocalHead = async (req, res) => {
 // @access  Private (Head/Admin)
 exports.getLocalHeads = async (req, res) => {
   try {
-    const localHeads = await User.find({ parentHeadId: req.user._id, role: 'sub_head', accountType: 'local_head' })
+    const localHeads = await User.find({ parentHeadId: req.user._id, role: 'sub_head', accountType: 'local_head', accountStatus: { $ne: 'deleted' } })
       .select('name email phone city state avatar accountStatus joiningDate createdAt plainPassword')
       .sort({ createdAt: -1 })
       .lean();
@@ -326,14 +326,17 @@ exports.deleteLocalHead = async (req, res) => {
     const { id } = req.params;
     const localHead = await User.findOneAndUpdate(
       buildLocalHeadQuery(req, id),
-      { $set: { accountStatus: 'inactive' } },
+      // 'deleted' (same as Sub-Heads and Admin → Users → Delete) so every list hides
+      // them; 'inactive' only deactivated, which is why a deleted head came back on
+      // refresh. sessionVersion bump logs them out of any open session.
+      { $set: { accountStatus: 'deleted' }, $inc: { sessionVersion: 1 } },
       { new: true }
     );
     if (!localHead) {
       return res.status(404).json({ status: 'fail', message: 'Local Head not found or unauthorized.' });
     }
 
-    res.status(200).json({ status: 'success', message: 'Local Head account deactivated successfully.' });
+    res.status(200).json({ status: 'success', message: 'Local Head removed successfully.' });
   } catch (error) {
     console.error('deleteLocalHead error:', error);
     res.status(500).json({ status: 'error', message: error.message });

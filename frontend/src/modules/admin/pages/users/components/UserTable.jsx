@@ -250,6 +250,25 @@ export const UserTable = ({
                         <button type="button" onClick={() => onViewProfile(user)} className="font-bold text-gray-800 hover:text-brand-primary text-left">
                           {user.name}
                         </button>
+                        {user.role && !['user', 'member'].includes(user.role) && (() => {
+                          const t = user.accountType;
+                          const label =
+                            t === 'community_head' || (user.role === 'head' && t !== 'local_head') ? 'Community Head'
+                            : t === 'local_head' ? 'Local Head'
+                            : t === 'admin_sub_head' || user.role === 'admin_sub_head' ? 'Admin Sub-Head'
+                            : t === 'community_sub_head' ? 'Community Sub-Head'
+                            : t === 'local_sub_head' ? 'Local Sub-Head'
+                            : t === 'leadership' ? 'Leadership'
+                            : 'Head';
+                          return (
+                            <span
+                              className="inline-flex items-center gap-0.5 whitespace-nowrap rounded-full border border-amber-200 bg-amber-50 px-1.5 py-0.5 text-[9.5px] font-black uppercase tracking-wide text-amber-700"
+                              title={label}
+                            >
+                              <Crown size={10} strokeWidth={3} /> {label}
+                            </span>
+                          );
+                        })()}
                         {user.isAadhaarVerified && (
                           <span
                             className="inline-flex items-center gap-0.5 whitespace-nowrap rounded-full border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 text-[9.5px] font-black uppercase tracking-wide text-emerald-700"

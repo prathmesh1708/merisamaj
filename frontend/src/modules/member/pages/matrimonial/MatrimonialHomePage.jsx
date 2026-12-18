@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect, useCallback } from 'react';
+import React, { useState, useMemo, useEffect, useCallback, useRef } from 'react';
 import { InterestProfileCard } from './components/InterestProfileCard';
 import { useNavigate } from 'react-router-dom';
 import {
@@ -14,7 +14,7 @@ import { useMatrimonial } from './MatrimonialContext';
 import { useMatrimonialNav } from './useMatrimonialNav';
 import { loadMatchFilters, saveMatchFilters } from './matchFilters';
 import { useMatrimonialConversations, previewOf } from './useMatrimonialConversations';
-import { matrimonialChatService, matrimonialProfileService, matrimonialMarriageService, matrimonialShortlistService, matrimonialModerationService } from '../../../../core/api/matrimonialService';
+import { matrimonialChatService, matrimonialProfileService, matrimonialMarriageService, matrimonialShortlistService, matrimonialModerationService, matrimonialSubscriptionService } from '../../../../core/api/matrimonialService';
 import ReopenProfileSheet from './components/ReopenProfileSheet';
 import PlanLockScreen from './components/PlanLockScreen';
 import { MatrimonialVisibilityManager } from './components/MatrimonialVisibilityManager';
@@ -112,6 +112,13 @@ const ShortlistRow = ({ profile, date, dateLabel, onOpen, onRemove }) => {
     </div>
   );
 };
+
+// The matches feed is put on the page in batches: each card is a full-height photo,
+// so only the first few (and their photos) load at once; the next batch is added as
+// the member scrolls near the end. Remembered for the visit, so coming back from a
+// profile shows as many cards as before.
+const FEED_BATCH = 5;
+const feedShownMemory = { key: null, count: FEED_BATCH };
 
 const MatrimonialHomePage = () => {
   const navigate = useNavigate();
@@ -291,6 +298,20 @@ const MatrimonialHomePage = () => {
   // A cancelled plan is still paid for until its end date, so it still counts.
   const isCurrentlySubscribed = !!sub && (sub.status === 'active' || sub.status === 'cancelled');
   const isCombo = isCurrentlySubscribed && sub.plan === 'Combo';
+
+  // The "Premium Plans" promo card only makes sense while the admin has at least one
+  // paid plan available; with none (or a failed lookup) it stays hidden.
+  const [hasPaidPlans, setHasPaidPlans] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    matrimonialSubscriptionService.listPlans()
+      .then((res) => {
+        const list = res?.data?.data?.plans || [];
+        if (alive) setHasPaidPlans(list.some((p) => Number(p.price) > 0));
+      })
+      .catch(() => {});
+    return () => { alive = false; };
+  }, []);
 
   const [userMembership, setUserMembership] = useState(isCurrentlySubscribed ? `${sub.plan} Plan` : 'Normal');
   const [isMembershipPopupOpen, setIsMembershipPopupOpen] = useState(false);
@@ -683,6 +704,46 @@ const MatrimonialHomePage = () => {
     const filters = JSON.parse(serverFilterKey);
     if (!isFeedFilteredBy(filters)) fetchDashboard(filters);
   }, [serverFilterKey, isFilterDrawerOpen, fetchDashboard, isFeedFilteredBy]);
+
+  // ─── Feed in batches (see FEED_BATCH) ─────────────────────────────────────
+  const [feedShown, setFeedShown] = useState(() =>
+    (feedShownMemory.key === serverFilterKey ? Math.max(FEED_BATCH, feedShownMemory.count) : FEED_BATCH));
+  const [feedShownKey, setFeedShownKey] = useState(serverFilterKey);
+  if (feedShownKey !== serverFilterKey) { // new filters: start again from the first batch
+    setFeedShownKey(serverFilterKey);
+    setFeedShown(FEED_BATCH);
+  }
+  useEffect(() => {
+    feedShownMemory.key = serverFilterKey;
+    feedShownMemory.count = feedShown;
+  }, [serverFilterKey, feedShown]);
+  // Very old phones without IntersectionObserver simply get the whole list
+  const canBatchFeed = typeof IntersectionObserver !== 'undefined';
+  const visibleFeed = useMemo(
+    () => (canBatchFeed ? filteredFeed.slice(0, feedShown) : filteredFeed), [canBatchFeed, filteredFeed, feedShown]);
+  const hasMoreFeed = visibleFeed.length < filteredFeed.length;
+  const feedScrollRef = useRef(null);
+  const feedEndRef = useRef(null);
+  // New filters: the new results start from the top (and from the first batch)
+  const feedFirstKeyRef = useRef(serverFilterKey);
+  useEffect(() => {
+    if (feedFirstKeyRef.current === serverFilterKey) return; // not on opening the page
+    feedFirstKeyRef.current = serverFilterKey;
+    // Instant, not smooth: while a smooth scroll runs, the end of the shortened list is
+    // still in view and would load the next batch straight away
+    feedScrollRef.current?.scrollTo({ top: 0, behavior: 'instant' });
+  }, [serverFilterKey]);
+  useEffect(() => {
+    const end = feedEndRef.current;
+    if (!end || !hasMoreFeed) return undefined;
+    // Adds the next batch while the member is still about two cards away from the end
+    let active = true; // a signal still queued after new filters reset the list is ignored
+    const observer = new IntersectionObserver((entries) => {
+      if (active && entries.some(e => e.isIntersecting)) setFeedShown(n => n + FEED_BATCH);
+    }, { root: feedScrollRef.current, rootMargin: '0px 0px 1200px 0px' });
+    observer.observe(end);
+    return () => { active = false; observer.disconnect(); };
+  }, [hasMoreFeed, feedShown, activeBottomTab, currentSubView]);
   const activeFilterCount = [
     selectedMaritalStatus !== 'All', selectedDiet !== 'All', selectedDisability !== 'Any',
     verifiedOnlyFilter, withPhotoOnlyFilter, aadhaarOnlyFilter,
@@ -887,7 +948,7 @@ const MatrimonialHomePage = () => {
           {renderMatrimonialSubTabs()}
 
           {/* Scrollable feed */}
-          <div className="flex-1 overflow-y-auto pb-24 bg-slate-50 flex flex-col">
+          <div ref={feedScrollRef} className="flex-1 overflow-y-auto pb-24 bg-slate-50 flex flex-col">
             <div className="px-4 py-3 bg-white border-b border-slate-100/80 flex items-center gap-2 overflow-x-auto scrollbar-hide shrink-0 font-sans">
               <button
                 onClick={() => nav.push({ sheet: 'filter' })}
@@ -1015,7 +1076,7 @@ const MatrimonialHomePage = () => {
                 </div>
               ) : (
               <>
-              {!isCurrentlySubscribed && (
+              {!isCurrentlySubscribed && hasPaidPlans && (
                 <div className="p-5 bg-gradient-to-r from-rose-50 to-pink-50 rounded-3xl text-slate-800 shadow-[0_4px_18px_rgba(244,63,94,0.06)] flex flex-col gap-3 relative overflow-hidden border border-rose-100">
                   <div className="absolute -right-6 -bottom-6 opacity-5 text-rose-500">
                     <Heart size={90} fill="currentColor" />
@@ -1037,8 +1098,15 @@ const MatrimonialHomePage = () => {
                   </button>
                 </div>
               )}
-              {filteredFeed.length > 0 ? (
-                filteredFeed.map(profile => {
+              {dashboardLoading && visibleFeed.length > 0 && (
+                <div className="flex items-center justify-center gap-2 text-[11.5px] font-bold text-slate-400" role="status">
+                  <span className="w-3.5 h-3.5 rounded-full border-2 border-rose-300 border-t-transparent animate-spin" />
+                  Updating matches…
+                </div>
+              )}
+              {visibleFeed.length > 0 ? (
+                <>
+                {visibleFeed.map((profile, feedIndex) => {
                   const targetProfileId = profile._id || profile.id;
                   const interestStatus = getProfileInterestStatus(profile);
                   const isAccepted = interestStatus === 'accepted';
@@ -1089,6 +1157,10 @@ const MatrimonialHomePage = () => {
                           src={profile.photos?.[0]?.url || profile.userId?.avatar || profile.avatar || `https://ui-avatars.com/api/?name=${encodeURIComponent(profile.name || 'Member')}&background=0f172a&color=fff&size=400`}
                           alt={profile.name || 'Matrimonial profile'}
                           draggable={false}
+                          // The first photo loads straight away; the others only when they come near the screen
+                          loading={feedIndex === 0 ? 'eager' : 'lazy'}
+                          fetchPriority={feedIndex === 0 ? 'high' : 'auto'}
+                          decoding="async"
                           className={`absolute inset-0 w-full h-full object-cover transition-all duration-300 ${
                             !hasMembershipAccess ? 'blur-[3px] brightness-95 scale-105' : ''
                           }`}
@@ -1276,7 +1348,22 @@ const MatrimonialHomePage = () => {
                       </div>
                     </div>
                   );
-                })
+                })}
+                {hasMoreFeed && (
+                  <div ref={feedEndRef} className="flex justify-center py-4" aria-hidden="true">
+                    <span className="w-6 h-6 rounded-full border-2 border-rose-300 border-t-transparent animate-spin" />
+                  </div>
+                )}
+                </>
+              ) : dashboardLoading ? (
+                // Still loading: placeholders, not "No matching profiles"
+                <div className="space-y-5" role="status" aria-label="Loading matches">
+                  {[0, 1].map(i => (
+                    <div key={i} className="bg-white rounded-[32px] overflow-hidden border border-slate-200/60 shadow-[0_8px_24px_rgba(0,0,0,0.06)] animate-pulse">
+                      <div className="bg-slate-200" style={{ minHeight: '520px' }} />
+                    </div>
+                  ))}
+                </div>
               ) : (
                 <div className="flex flex-col items-center justify-center py-20 px-6 text-center">
                   <div className="w-16 h-16 bg-slate-100 rounded-full flex items-center justify-center mb-4 text-slate-400 font-sans">

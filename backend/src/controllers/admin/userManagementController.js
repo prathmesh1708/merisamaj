@@ -8,6 +8,9 @@ const { applyScopeFilter } = require('../../utils/queryScopeHelper');
 const { invalidateEffectiveCache } = require('../../services/modulePermissionService');
 const { publicAadhaar } = require('../../utils/aadhaarSerializer');
 
+// Everyone except the master admin counts as a user; heads/sub-heads are tagged in the list
+const LISTED_ROLES = ['user', 'member', 'head', 'sub_head', 'admin_sub_head'];
+
 // ─── Helper: normalize filter value to lowercase for DB match ───
 const statusMap = {
   'active': 'active',
@@ -50,6 +53,8 @@ const formatUser = (user) => {
     headPhone: headPhone,
     subCommunity: user.subCommunity || null,
     role: user.role,
+    accountType: user.accountType || null,
+    subHeadType: user.subHeadType || null,
     accountStatus: user.accountStatus,
     verificationStatus: user.verificationStatus,
     isVerified: user.verificationStatus === 'verified',
@@ -101,7 +106,7 @@ exports.getUsers = async (req, res) => {
     const limitNum = all === 'true' ? Number.MAX_SAFE_INTEGER : Math.min(100, Math.max(1, parseInt(limit)));
 
     // Build query — only regular users (not admin/head)
-    const query = { role: { $in: ['user', 'member'] } };
+    const query = { role: { $in: LISTED_ROLES } };
     const and = [];
 
     const escapeRegex = (str) => (str || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -236,7 +241,7 @@ exports.getUsers = async (req, res) => {
 // @access  Admin
 exports.getUserFilterOptions = async (req, res) => {
   try {
-    const roleQuery = { role: { $in: ['user', 'member'] } };
+    const roleQuery = { role: { $in: LISTED_ROLES } };
     const clean = (arr) => [...new Set(arr.filter(Boolean).map(v => String(v).trim()).filter(Boolean))]
       .sort((a, b) => a.localeCompare(b));
 
@@ -375,7 +380,7 @@ exports.assignHeadToUserCommunity = async (req, res) => {
 // @access  Admin
 exports.getUserStats = async (req, res) => {
   try {
-    const memberQuery = { role: { $in: ['user', 'member'] } };
+    const memberQuery = { role: { $in: LISTED_ROLES } };
 
     const [
       totalUsers,

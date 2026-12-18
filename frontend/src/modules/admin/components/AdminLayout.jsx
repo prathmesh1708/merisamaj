@@ -95,7 +95,6 @@ export const AdminLayout = () => {
           badge: pendingCount > 0 ? pendingCount : null,
           children: [
             { name: 'All Users', path: '/admin/users', search: '?tab=list' },
-            { name: 'User Analytics', path: '/admin/users', search: '?tab=analytics' },
           ]
         },
         { 

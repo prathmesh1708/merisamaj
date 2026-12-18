@@ -13,6 +13,10 @@ import {
 
 const MatrimonialContext = createContext(null);
 
+// The last matches feed, kept in memory (not saved on the phone) so going back into
+// Matrimony shows it straight away while a fresh copy loads. Only for the same member.
+const lastDashboard = { userId: null, filters: undefined, data: null };
+
 /**
  * MatrimonialProvider — Root context for the Matrimonial module.
  * Single source of truth for all matrimonial data.
@@ -31,8 +35,11 @@ export const MatrimonialProvider = () => {
   const [myProfileLoading, setMyProfileLoading] = useState(false);
 
   // ─── Dashboard Data ───────────────────────────────────────────────────────
-  const [dashboard, setDashboard]           = useState(null);
-  const [dashboardLoading, setDashboardLoading] = useState(false);
+  const cachedDashboard = lastDashboard.userId && lastDashboard.userId === userId && lastDashboard.data ? lastDashboard : null;
+  const [dashboard, setDashboard]           = useState(() => cachedDashboard?.data || null);
+  // Starts as loading when there is nothing to show yet, so the page shows placeholders
+  // instead of "No matching profiles" before the first answer arrives.
+  const [dashboardLoading, setDashboardLoading] = useState(() => !cachedDashboard && !!userId);
 
   // ─── Interests (from dashboard) ───────────────────────────────────────────
   const [receivedInterests, setReceivedInterests] = useState([]);
@@ -91,23 +98,40 @@ export const MatrimonialProvider = () => {
   // A refresh without filters (after sending an interest, etc.) keeps the feed's
   // current filters, and only the newest request may update the feed (an older,
   // slower response must not overwrite newer filter results).
-  const dashboardFiltersRef = useRef(undefined);
+  const dashboardFiltersRef = useRef(cachedDashboard?.filters);
   const dashboardRequestRef = useRef(0);
+  const dashboardInFlightRef = useRef(null); // { key, promise } of the newest request
   const isFeedFilteredBy = useCallback(
     (filters) => JSON.stringify(dashboardFiltersRef.current || {}) === JSON.stringify(filters), []);
-  const fetchDashboard = useCallback(async (filters) => {
+  // reuseInFlight: when opening Matrimony, the page (with the remembered filters) and
+  // this provider both ask for the feed; the second ask joins the first request.
+  const fetchDashboard = useCallback(async (filters, { reuseInFlight = false } = {}) => {
     if (filters !== undefined) dashboardFiltersRef.current = filters;
+    const sentFilters = dashboardFiltersRef.current;
+    const key = JSON.stringify(sentFilters || {});
+    if (reuseInFlight && dashboardInFlightRef.current?.key === key) return dashboardInFlightRef.current.promise;
     const requestId = ++dashboardRequestRef.current;
     setDashboardLoading(true);
-    try {
-      const res = await matrimonialDashboardService.getDashboard(dashboardFiltersRef.current);
-      if (requestId === dashboardRequestRef.current) setDashboard(res.data.data.dashboard);
-    } catch (err) {
-      checkMarriedRefusal(err);
-      console.error('[MatrimonialContext] Dashboard fetch failed:', err.response?.data?.message);
-    } finally {
-      if (requestId === dashboardRequestRef.current) setDashboardLoading(false);
-    }
+    const promise = (async () => {
+      try {
+        const res = await matrimonialDashboardService.getDashboard(sentFilters);
+        if (requestId === dashboardRequestRef.current) {
+          setDashboard(res.data.data.dashboard);
+          lastDashboard.filters = sentFilters;
+          lastDashboard.data = res.data.data.dashboard;
+        }
+      } catch (err) {
+        checkMarriedRefusal(err);
+        console.error('[MatrimonialContext] Dashboard fetch failed:', err.response?.data?.message);
+      } finally {
+        if (requestId === dashboardRequestRef.current) {
+          setDashboardLoading(false);
+          dashboardInFlightRef.current = null;
+        }
+      }
+    })();
+    dashboardInFlightRef.current = { key, promise };
+    return promise;
   }, []);
 
   // ─── Fetch Interest Lists ─────────────────────────────────────────────────
@@ -183,15 +207,24 @@ export const MatrimonialProvider = () => {
   // ─── Bootstrap on user change / reset on logout ───────────────────────────────────
   useEffect(() => {
     if (auth.isAuthenticated && userId) {
+      if (lastDashboard.userId !== userId) {
+        lastDashboard.userId = userId;
+        lastDashboard.filters = undefined;
+        lastDashboard.data = null;
+      }
       fetchMyProfile();
-      fetchDashboard();
+      fetchDashboard(undefined, { reuseInFlight: true });
       fetchInterests();
       fetchVisitors();
       fetchShortlistIds();
       fetchBlockedIds();
     } else {
+      lastDashboard.userId = null;
+      lastDashboard.filters = undefined;
+      lastDashboard.data = null;
       setMyProfile(null);
       setDashboard(null);
+      setDashboardLoading(false);
       setReceivedInterests([]);
       setSentInterests([]);
       setAcceptedInterests([]);

@@ -152,8 +152,8 @@ export const DynamicPromoSlider = ({ customBanners = null }) => {
             />
 
             {/* Gradient Dark Overlay */}
-            <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/45 to-black/20" />
-            <div className="absolute inset-0 bg-gradient-to-r from-black/70 via-black/30 to-transparent" />
+            {/* Photo stays clear; only a soft fade at the very bottom keeps the white text readable */}
+            <div className="absolute inset-x-0 bottom-0 h-[45%] bg-gradient-to-t from-black/55 to-transparent" />
 
             {/* Banner Content */}
             <div className="absolute inset-0 p-4 sm:p-5 flex flex-col justify-between text-left">

@@ -22,15 +22,19 @@ exports.getDashboard = async (req, res) => {
     const now    = new Date();
 
     // Run all in parallel for performance — duplicate MatrimonialProfile.findOne removed
+    // The plan (with its features) and the account are read once here and reused
+    // by the recommendations below, instead of each part reading them again.
     const [
       myProfile,
-      subscription,
+      effective,
+      userDoc,
       interestStats,
       shortlistCount,
       recentChatsCount
     ] = await Promise.all([
       MatrimonialProfile.findOne({ userId, isDeleted: false }),
-      require('../../middleware/subscriptionMiddleware').getActiveSubscription(userId),
+      require('../../middleware/subscriptionMiddleware').getEffectiveFeatures(userId),
+      User.findById(userId).select('gender communityId assignedCommunityIds subCommunity city').lean(),
       InterestRequest.aggregate([
         { $match: { $or: [{ senderId: userId }, { receiverId: userId }] } },
         {
@@ -51,7 +55,7 @@ exports.getDashboard = async (req, res) => {
     ]);
 
     const interests = interestStats[0] || { sent: 0, received: 0, accepted: 0, pending: 0, rejected: 0 };
-    const { features: effectiveFeatures } = await require('../../middleware/subscriptionMiddleware').getEffectiveFeatures(userId);
+    const { features: effectiveFeatures, subscription } = effective;
 
     // ─── Build Response ────────────────────────────────────────────────────────
     const dashboard = {
@@ -86,24 +90,30 @@ exports.getDashboard = async (req, res) => {
     };
 
     // ─── My community + its sub-communities (for the sub-community filter) ─────
-    try {
-      const Community = require('../../models/Community');
-      const meDoc = await User.findById(userId).select('communityId subCommunity').lean();
-      const commDoc = meDoc?.communityId ? await Community.findById(meDoc.communityId).select('name subCommunities').lean() : null;
-      dashboard.community = {
-        name: commDoc?.name || '',
-        mySubCommunity: meDoc?.subCommunity || '',
-        subCommunities: (commDoc?.subCommunities || []).filter(sc => sc.isActive !== false).map(sc => sc.name).filter(Boolean)
-      };
-    } catch (e) { dashboard.community = { name: '', mySubCommunity: '', subCommunities: [] }; }
+    // Read alongside the recommendations, not before them.
+    const communityInfo = (async () => {
+      try {
+        const Community = require('../../models/Community');
+        const commDoc = userDoc?.communityId ? await Community.findById(userDoc.communityId).select('name subCommunities').lean() : null;
+        return {
+          name: commDoc?.name || '',
+          mySubCommunity: userDoc?.subCommunity || '',
+          subCommunities: (commDoc?.subCommunities || []).filter(sc => sc.isActive !== false).map(sc => sc.name).filter(Boolean)
+        };
+      } catch (e) { return { name: '', mySubCommunity: '', subCommunities: [] }; }
+    })();
 
     // ─── Recommendations (categorized) ────────────────────────────────────────
     // Filters on details members can't see (marital status, diet, city, sub-community)
     // run here, so those values never have to be sent to the app.
     const { maritalStatus, diet, nearby, subCommunity, manglikStatus, ageMin, ageMax, disability, verified, aadhaar, withPhoto, joined, communityScope, q,
       showOwnSub, showSiblings, siblingSubs, showOther, otherCommunities } = req.query;
-    const recommendations = await getRecommendations(userId, myProfile, subscription, { maritalStatus, diet, nearby, subCommunity, manglikStatus, ageMin, ageMax, disability, verified, aadhaar, withPhoto, joined, communityScope, q,
-      showOwnSub, showSiblings, siblingSubs, showOther, otherCommunities });
+    const [community, recommendations] = await Promise.all([
+      communityInfo,
+      getRecommendations(userId, myProfile, subscription, { maritalStatus, diet, nearby, subCommunity, manglikStatus, ageMin, ageMax, disability, verified, aadhaar, withPhoto, joined, communityScope, q,
+        showOwnSub, showSiblings, siblingSubs, showOther, otherCommunities }, { userDoc, planFeatures: effectiveFeatures })
+    ]);
+    dashboard.community = community;
     dashboard.recommendations = recommendations;
 
     res.json({ status: 'success', data: { dashboard } });
@@ -113,20 +123,32 @@ exports.getDashboard = async (req, res) => {
 };
 
 // ─── Recommendation Engine ────────────────────────────────────────────────────
-const getRecommendations = async (userId, myProfile, subscription, filters = {}) => {
+// `known` = the account and plan features the dashboard already read (not read again).
+const getRecommendations = async (userId, myProfile, subscription, filters = {}, known = {}) => {
   // ─── If married/closed, return empty recommendations ──────────────────────
   if (myProfile && (myProfile.isClosed || myProfile.status === 'married')) {
     return { recommendedMatches: [], newMembers: [], recentlyActive: [], premiumMembers: [], nearYou: [] };
   }
 
-  // Pre-fetch settings, user doc, and blocks in a single parallel step
-  const [settings, userDoc, blocks] = await Promise.all([
+  const { getEffectiveFeatures } = require('../../middleware/subscriptionMiddleware');
+  const { profileScopeCondition, communityUserIds, viewerCommunityId } = require('../../utils/matrimonialCommunityScope');
+
+  // Pre-fetch settings, user doc, plan features and blocks in a single parallel step
+  const [settings, userDoc, planFeatures, blocks] = await Promise.all([
     MatrimonialSettings.findOne().lean(),
-    User.findById(userId).select('gender communityId assignedCommunityIds subCommunity city').lean(),
+    known.userDoc !== undefined ? known.userDoc
+      : User.findById(userId).select('gender communityId assignedCommunityIds subCommunity city').lean(),
+    known.planFeatures || getEffectiveFeatures(userId).then(r => r.features),
     UserBlock.find({ $or: [{ userId }, { blockedUserId: userId }] }).lean()
   ]);
+  // Members of my community: needed by the filters and the "My Community" pill below.
+  // Started now so it loads alongside the other queries; read once.
+  const myCommunityUsersP = communityUserIds(viewerCommunityId(userDoc));
+  myCommunityUsersP.catch(() => {}); // an early return must not leave it unhandled
 
-  const matchWeights = settings?.matchWeights;
+  // Always an object: without saved weights the match score would otherwise read the
+  // settings again for every candidate (up to 200 extra queries).
+  const matchWeights = settings?.matchWeights || {};
   const limit = settings?.maxRecommendationsPerCategory || 10;
   const completionRequired = parseInt(process.env.MATRIMONIAL_MIN_COMPLETION) ||
     (settings?.profileCompletionRequired ?? 50);
@@ -150,14 +172,13 @@ const getRecommendations = async (userId, myProfile, subscription, filters = {})
     status:   'active',      // Only active profiles appear in matchmaking
     isClosed: { $ne: true }, // Exclude married/closed profiles
     isDeleted: false,
-    'profileCompletion.percentage': { $gte: completionRequired }
+    'profileCompletion.percentage': { $gte: completionRequired },
+    // A profile only goes live once it has at least one photo
+    'photos.0': { $exists: true }
   };
 
   // Community scope by the members' real accounts (not the typed profile text):
   // own community only, unless the plan includes other communities.
-  const { getEffectiveFeatures } = require('../../middleware/subscriptionMiddleware');
-  const { profileScopeCondition, communityUserIds, viewerCommunityId } = require('../../utils/matrimonialCommunityScope');
-  const { features: planFeatures } = await getEffectiveFeatures(userId);
   // "My Community" / "Other Communities" pills: filtered here, not on the few
   // profiles already loaded in the app.
   const scope = ['my', 'other'].includes(filters.communityScope) ? filters.communityScope : 'all';
@@ -253,7 +274,7 @@ const getRecommendations = async (userId, myProfile, subscription, filters = {})
   const siblingList = listOf(filters.siblingSubs);
   const otherList = listOf(filters.otherCommunities);
   if (isOff(filters.showOwnSub) || isOff(filters.showSiblings) || isOff(filters.showOther) || siblingList.length || otherList.length) {
-    const myCommunityUsers = await communityUserIds(viewerCommunityId(userDoc));
+    const myCommunityUsers = await myCommunityUsersP;
     const mySub = String(userDoc?.subCommunity || '').trim();
     const ownIds = mySub
       ? await User.find({ _id: { $in: myCommunityUsers }, subCommunity: exact(mySub) }).distinct('_id')
@@ -287,15 +308,12 @@ const getRecommendations = async (userId, myProfile, subscription, filters = {})
   // Fetch a wider pool for each list, then drop profiles that break the user's
   // must-match partner preferences (age range, marital status) before trimming.
   const pool = limit * 4;
-  const [candidatePool, newMembers, recentlyActive, premiumMembers, nearYou] = await Promise.all([
+  const [candidatePool, newMembers, premiumMembers, nearYou] = await Promise.all([
     // Candidates for "Recommended Matches": ranked by partner-preference match below
     MatrimonialProfile.find(baseQuery).sort({ lastActiveAt: -1 }).limit(200).populate('userId', 'name avatar subCommunity verificationStatus isAadharVerified aadhaarVerifiedName').lean({ virtuals: true }),
 
     // New Members
     MatrimonialProfile.find(baseQuery).sort({ createdAt: -1 }).limit(pool).populate('userId', 'name avatar subCommunity verificationStatus isAadharVerified aadhaarVerifiedName').lean({ virtuals: true }),
-
-    // Recently Active
-    MatrimonialProfile.find(baseQuery).sort({ lastActiveAt: -1 }).limit(pool).populate('userId', 'name avatar subCommunity verificationStatus isAadharVerified aadhaarVerifiedName').lean({ virtuals: true }),
 
     // Verified Members first
     MatrimonialProfile.find({ ...baseQuery, verificationStatus: 'verified' })
@@ -313,6 +331,10 @@ const getRecommendations = async (userId, myProfile, subscription, filters = {})
       ]
     }).sort({ createdAt: -1 }).limit(pool).populate('userId', 'name avatar subCommunity verificationStatus isAadharVerified aadhaarVerifiedName').lean({ virtuals: true })
   ]);
+
+  // Recently Active = the same query and order as the candidates above, so it is
+  // taken from them instead of being fetched a second time.
+  const recentlyActive = candidatePool.slice(0, pool);
 
   const fits = (list) => (myProfile ? list.filter(p => passesHardPreferences(myProfile, p)) : list).slice(0, limit);
 
@@ -346,7 +368,7 @@ const getRecommendations = async (userId, myProfile, subscription, filters = {})
   const planByUser = new Map(activeSubs.map(s => [String(s.userId), s.planName]));
   // Same community by account, so the app's "My Community" / "Other Communities"
   // pills don't depend on the community name typed on the profile.
-  const ownCommunityUsers = new Set((await communityUserIds(viewerCommunityId(userDoc))).map(String));
+  const ownCommunityUsers = new Set((await myCommunityUsersP).map(String));
   const withTier = (profile, built) => {
     const ownerId = String(profile.userId?._id || profile.userId);
     const planName = planByUser.get(ownerId);
@@ -364,7 +386,9 @@ const getRecommendations = async (userId, myProfile, subscription, filters = {})
   const isConnectedTo = (p) => connected.has(String(p.userId?._id || p.userId));
   // Without the plan's photo access, public profiles' photos are blurred too
   const canViewPhotos = !!planFeatures?.viewProfilePhotos;
-  await ensureBlurredPhotos(shown.filter(p => !isConnectedTo(p)), { includePublic: !canViewPhotos });
+  // A new blurred copy (made once per photo on Cloudinary) may hold the list up for at
+  // most 2.5 s; a copy still being made then shows no photo this time, never the clear one.
+  await ensureBlurredPhotos(shown.filter(p => !isConnectedTo(p)), { includePublic: !canViewPhotos, waitMs: 2500 });
   const build = (p) => withTier(p, buildProfileForViewer(p, { isConnected: isConnectedTo(p), canViewPhotos }));
 
   return {

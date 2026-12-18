@@ -1315,7 +1315,7 @@ const HomePage = () => {
 
       {/* Show success stories only when real stories are available. */}
       {displaySuccessStories.length > 0 && (
-      <div className="px-0 relative z-10">
+      <div className={`px-0 relative z-10 ${mergedFeatures.length > 0 ? '' : 'mt-6'}`}>
         <div className="px-3 flex items-center justify-between mb-4">
           <h3 className="text-[17px] font-bold text-text-primary tracking-tight">Success Stories</h3>
           <button 

@@ -138,9 +138,10 @@ const viewerFilterBlock = (visibilitySettings, traits) => {
  * Community audience first, then each owner's viewer filters on top.
  */
 const profileScopeCondition = async (args) => {
-  const result = await communityScopeCondition(args);
+  // Independent lookups, so they run side by side
+  const [result, traits] = await Promise.all([communityScopeCondition(args), viewerTraits(args.user)]);
   if (result.blocked) return result;
-  const filter = viewerFilterCondition(await viewerTraits(args.user));
+  const filter = viewerFilterCondition(traits);
   return filter ? { ...result, condition: { $and: [result.condition, filter] } } : result;
 };
 
@@ -148,6 +149,12 @@ const communityScopeCondition = async ({ user, reqCommunityId, canSeeOtherCommun
   const communityId = viewerCommunityId(user, reqCommunityId);
   const mySub = String(user?.subCommunity || '').trim().toLowerCase();
   const canSeeSiblings = !!planSiblings;
+  // The community's name (for other communities' "selected communities" choice) is
+  // looked up alongside the member lists below.
+  const communityNameP = communityId
+    ? require('../models/Community').findById(communityId).select('name').lean().exec()
+    : Promise.resolve(null);
+  communityNameP.catch(() => {});
   const communityIds = await communityUserIds(communityId);
   let ownIds = communityIds;
   if (mySub) {
@@ -163,11 +170,7 @@ const communityScopeCondition = async ({ user, reqCommunityId, canSeeOtherCommun
     ...(mySub ? { 'visibilitySettings.mySubCommunity.enabled': { $ne: false } } : {})
   };
 
-  let viewerCommunityName = '';
-  if (communityId) {
-    const community = await require('../models/Community').findById(communityId).select('name').lean();
-    viewerCommunityName = String(community?.name || '').trim();
-  }
+  const viewerCommunityName = String((await communityNameP)?.name || '').trim();
   const communityNames = viewerCommunityName
     ? [viewerCommunityName, /samaj/i.test(viewerCommunityName) ? viewerCommunityName : `${viewerCommunityName} Samaj`]
     : [];

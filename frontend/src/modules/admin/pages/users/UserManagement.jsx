@@ -1,19 +1,13 @@
 import React, { useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
-  Users, Download, TrendingUp, RefreshCw, Shield
+  Users, Download, RefreshCw, Shield
 } from 'lucide-react';
-import { useUserManagement } from '../../hooks/useUserManagement';
+import { useUserManagement, DEFAULT_USER_FILTERS } from '../../hooks/useUserManagement';
 import { UserAnalytics } from './components/UserAnalytics';
 import { UserFilters } from './components/UserFilters';
 import { UserTable } from './components/UserTable';
 import { UserProfileDrawer } from './components/UserProfileDrawer';
-
-const TABS = [
-  { id: 'list', label: 'All Members', icon: Users },
-  { id: 'analytics', label: 'Analytics', icon: TrendingUp },
-];
 
 export const UserManagement = () => {
   const {
@@ -26,6 +20,7 @@ export const UserManagement = () => {
   } = useUserManagement();
 
   const [exporting, setExporting] = useState(false);
+  const [statCard, setStatCard] = useState('Total Users'); // highlighted summary card
 
   // Download every user matching the current filters as CSV
   const handleExport = async () => {
@@ -57,9 +52,7 @@ export const UserManagement = () => {
     }
   };
 
-  const [searchParams, setSearchParams] = useSearchParams();
-  const activeTab = searchParams.get('tab') || 'list';
-  const setActiveTab = (tabId) => setSearchParams({ tab: tabId });
+  const activeTab = 'list'; // the separate Analytics tab was removed
 
   const [drawerUserId, setDrawerUserId] = useState(null);
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
@@ -141,37 +134,11 @@ export const UserManagement = () => {
 
       {/* ─── STATS CARDS ─── */}
       <div className="px-2">
-        <UserAnalytics stats={stats} />
-      </div>
-
-      {/* ─── TABS ─── */}
-      <div className="px-2">
-        <div className="flex overflow-x-auto no-scrollbar border-b border-gray-100">
-          {TABS.map(tab => {
-            const Icon = tab.icon;
-            const isActive = activeTab === tab.id;
-            return (
-              <button
-                key={tab.id}
-                onClick={() => setActiveTab(tab.id)}
-                className={`flex items-center gap-2 px-5 py-3.5 text-sm font-bold transition-all relative ${
-                  isActive ? 'text-brand-primary' : 'text-gray-500 hover:text-gray-800'
-                }`}
-              >
-                <Icon size={16} />
-                {tab.label}
-                {isActive && (
-                  <motion.div
-                    layoutId="userTabIndicator"
-                    className="absolute bottom-0 left-0 right-0 h-0.5 bg-brand-primary"
-                    initial={false}
-                    transition={{ type: 'spring', stiffness: 500, damping: 30 }}
-                  />
-                )}
-              </button>
-            );
-          })}
-        </div>
+        <UserAnalytics
+          stats={stats}
+          activeKey={statCard}
+          onSelect={(patch, title) => { setStatCard(title); setFilters({ ...DEFAULT_USER_FILTERS, ...patch }); }}
+        />
       </div>
 
       {/* ─── TAB CONTENT ─── */}
@@ -201,13 +168,6 @@ export const UserManagement = () => {
                   onDelete={handleDeleteUser}
                   onRefresh={refreshData}
                 />
-              </div>
-            )}
-
-            {activeTab === 'analytics' && (
-              <div className="space-y-6">
-                <h2 className="text-lg font-black text-gray-900">Platform User Analytics</h2>
-                <UserAnalytics stats={stats} />
               </div>
             )}
           </motion.div>
