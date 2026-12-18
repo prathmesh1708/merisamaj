@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import {
   ArrowLeft, Heart, Check, Star, Bookmark, BookmarkCheck, ShieldCheck, Crown,
@@ -59,6 +59,7 @@ const MatrimonialProfilePage = () => {
   const [loading, setLoading]         = useState(true);
   const [error, setError]             = useState(null);
   const [activePhotoIndex, setActivePhotoIndex] = useState(0);
+  const swipeStartRef = useRef(null);
   const [isMenuOpen, setIsMenuOpen]   = useState(false);
   const [toast, setToast]             = useState('');
   const [interestStatus, setInterestStatus] = useState(null); // null | 'sent' | 'received' | 'accepted'
@@ -357,7 +358,20 @@ View plans?`)) navigate('/member/matrimonial/subscription');
         </div>
 
         {/* Photo */}
-        <div className="relative w-full aspect-[3/4] max-h-[min(480px,72dvh)] overflow-hidden">
+        <div
+          className="relative w-full aspect-[3/4] max-h-[min(480px,72dvh)] overflow-hidden"
+          style={{ touchAction: 'pan-y' }}
+          onTouchStart={(e) => { const t = e.touches[0]; swipeStartRef.current = { x: t.clientX, y: t.clientY }; }}
+          onTouchEnd={(e) => {
+            const st = swipeStartRef.current; swipeStartRef.current = null;
+            if (!st || displayPhotos.length < 2 || !isPhotoVisible) return;
+            const t = e.changedTouches[0];
+            const dx = t.clientX - st.x; const dy = t.clientY - st.y;
+            if (Math.abs(dx) < 40 || Math.abs(dx) < Math.abs(dy) * 1.2) return; // a scroll, not a swipe
+            // swipe left → next photo, swipe right → previous
+            setActivePhotoIndex(i => Math.min(displayPhotos.length - 1, Math.max(0, i + (dx < 0 ? 1 : -1))));
+          }}
+        >
           {displayPhotos.length > 0 && isPhotoVisible ? (
             <PhotoGuard enabled={protectPhotos} className="absolute inset-0">
               <img
@@ -388,24 +402,6 @@ View plans?`)) navigate('/member/matrimonial/subscription');
             <div className="w-full h-full bg-gradient-to-br from-rose-200 to-pink-300 flex items-center justify-center">
               <span className="text-[80px] font-black text-white/40">{name ? name[0] : '?'}</span>
             </div>
-          )}
-
-          {/* Photo Nav */}
-          {displayPhotos.length > 1 && isPhotoVisible && (
-            <>
-              {activePhotoIndex > 0 && (
-                <button onClick={() => setActivePhotoIndex(p => p - 1)}
-                  aria-label="Previous photo" className="absolute left-2 top-1/2 -translate-y-1/2 w-9 h-9 bg-black/35 backdrop-blur-sm rounded-full flex items-center justify-center text-white z-20 active:scale-90">
-                  <ChevronLeft size={20} />
-                </button>
-              )}
-              {activePhotoIndex < displayPhotos.length - 1 && (
-                <button onClick={() => setActivePhotoIndex(p => p + 1)}
-                  aria-label="Next photo" className="absolute right-2 top-1/2 -translate-y-1/2 w-9 h-9 bg-black/35 backdrop-blur-sm rounded-full flex items-center justify-center text-white z-20 active:scale-90">
-                  <ChevronRight size={20} />
-                </button>
-              )}
-            </>
           )}
 
           {/* Bottom gradient */}

@@ -158,6 +158,25 @@ const getUserResponsePayload = (user) => {
   };
 };
 
+// A member the admin DELETED may register again from scratch. Their old record is kept
+// (history, payments) but its unique login fields are moved aside so the phone/email
+// are free for the new account. Deactivated / blocked accounts are NOT freed — those
+// people must contact the admin instead of creating a second account.
+const releaseDeletedAccount = async (phone, email) => {
+  const or = [{ phone }];
+  if (email) or.push({ email });
+  const old = await User.find({ $or: or, accountStatus: 'deleted' }).select('_id phone email loginId').lean();
+  for (const u of old) {
+    const tag = `deleted-${Date.now()}-${String(u._id).slice(-6)}`;
+    const $set = { phone: `${tag}-${String(u.phone || '').slice(-10)}`, deletedPhone: u.phone || '' };
+    const $unset = {};
+    if (u.email) { $set.deletedEmail = u.email; $unset.email = ''; }
+    if (u.loginId) $unset.loginId = '';
+    $set.sessionVersion = 0;
+    await User.collection.updateOne({ _id: u._id }, { $set, ...(Object.keys($unset).length ? { $unset } : {}) });
+  }
+};
+
 // @desc    Register a new user
 // @route   POST /api/auth/register
 // @access  Public
@@ -169,9 +188,13 @@ const registerUser = async (req, res) => {
     if (name) name = name.trim().replace(/\s+/g, ' ');
     if (phone) phone = phone.replace(/\D/g, '');
 
-    const userExists = await User.findOne({ phone });
+    await releaseDeletedAccount(phone, email && email.trim() ? email.trim().toLowerCase() : '');
+    const userExists = await User.findOne({ phone }).select('accountStatus').lean();
     if (userExists) {
-      return res.status(400).json({ success: false, errors: { phone: 'This mobile number is already registered.' } });
+      const off = ['inactive', 'suspended', 'blocked'].includes(userExists.accountStatus);
+      return res.status(400).json({ success: false, errors: { phone: off
+        ? 'This account has been deactivated by the admin. Please contact your community head.'
+        : 'This mobile number is already registered.' } });
     }
 
     const userData = {
@@ -1147,12 +1170,16 @@ const sendOtp = async (req, res) => {
     }
 
     // Don't spend an SMS when the request can't succeed anyway
-    const existingUser = await User.findOne({ phone: phone10 }).select('_id').lean();
+    let existingUser = await User.findOne({ phone: phone10 }).select('_id accountStatus').lean();
+    if (existingUser?.accountStatus === 'deleted') existingUser = null; // deleted → treated as a new number
     const isReset = ['reset_password', 'forgot', 'reset'].includes(String(type || '').toLowerCase());
     if (isReset && !existingUser) {
       return res.status(404).json({ message: 'No account found with this mobile number.' });
     }
     if (!isReset && existingUser) {
+      if (['inactive', 'suspended', 'blocked'].includes(existingUser.accountStatus)) {
+        return res.status(400).json({ message: 'This account has been deactivated by the admin. Please contact your community head.' });
+      }
       return res.status(400).json({ message: 'This mobile number is already registered. Please log in.' });
     }
 
