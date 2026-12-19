@@ -60,8 +60,10 @@ const loginLimiter = (req, res, next) => {
     return next();
   }
   const ip = req.ip || req.connection?.remoteAddress || 'unknown';
-  const key = getKey('login', ip);
-  const maxAttempts = 5;
+  // Per account + IP, so users sharing one network (or one proxy) do not block each other
+  const who = String(req.body?.identifier || '').trim().toLowerCase().slice(0, 100);
+  const key = getKey('login', `${ip}:${who}`);
+  const maxAttempts = 10;
   const windowMs = 15 * 60 * 1000; // 15 minutes
 
   if (isRateLimited(key, maxAttempts, windowMs)) {

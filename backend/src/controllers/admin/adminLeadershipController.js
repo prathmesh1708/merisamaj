@@ -1,6 +1,6 @@
 const User = require('../../models/User');
 const Leadership = require('../../models/Leadership');
-const bcrypt = require('bcryptjs');
+const bcrypt = require('../../utils/bcrypt');
 const mongoose = require('mongoose');
 const { applyScopeFilter } = require('../../utils/queryScopeHelper');
 const { createNotification } = require('../../services/notificationService');

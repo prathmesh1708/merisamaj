@@ -401,9 +401,17 @@ exports.getUserStats = async (req, res) => {
       }),
     ]);
 
+    // Sidebar badge: members who registered after the admin last opened All Users
+    let newSinceSeen;
+    const since = req.query.since ? new Date(req.query.since) : null;
+    if (since && !Number.isNaN(since.getTime())) {
+      newSinceSeen = await User.countDocuments({ role: { $in: ['user', 'member'] }, createdAt: { $gt: since } });
+    }
+
     res.status(200).json({
       status: 'success',
       data: {
+        newSinceSeen,
         totalUsers,
         activeUsers,
         pendingVerification,

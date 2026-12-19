@@ -40,6 +40,12 @@ const { startNotificationScheduler } = require('./services/notificationScheduler
 
 const app = express();
 
+// Behind nginx: use the real client IP (X-Forwarded-For) for rate limits and logs.
+app.set('trust proxy', 1);
+
+// When several backend processes run, only the primary runs the timed background jobs.
+const IS_PRIMARY = process.env.IS_PRIMARY !== '0';
+
 // Connect to Database
 connectDB().then(() => {
   const runRewardJobs = async () => {
@@ -51,16 +57,18 @@ connectDB().then(() => {
       await require('./services/subscriptionReservationService').releaseExpiredReservations();
     } catch (error) { console.error('[RewardScheduler]', error.message); }
   };
-  runRewardJobs();
-  const rewardTimer = setInterval(runRewardJobs, 60 * 60 * 1000);
-  rewardTimer.unref?.();
+  if (IS_PRIMARY) {
+    runRewardJobs();
+    const rewardTimer = setInterval(runRewardJobs, 60 * 60 * 1000);
+    rewardTimer.unref?.();
+  }
 }).catch(error => console.error('[RewardScheduler] database unavailable:', error.message));
 
 // Initialize Event Reminder Scheduled Task
-initEventReminderRunner();
+if (IS_PRIMARY) initEventReminderRunner();
 
 // Mark elections Completed once their voting time has ended
-require('./utils/electionAdmin').startElectionStatusRunner();
+if (IS_PRIMARY) require('./utils/electionAdmin').startElectionStatusRunner();
 
 // Global Middlewares
 const rawAllowedOrigins = (process.env.CLIENT_URL || '')
@@ -164,6 +172,22 @@ const io = new Server(httpServer, {
   transports: ['websocket', 'polling']
 });
 
+// Several backend processes share socket events through Redis (set REDIS_URL to enable)
+if (process.env.REDIS_URL) {
+  try {
+    const { createAdapter } = require('@socket.io/redis-adapter');
+    const { createClient } = require('redis');
+    const pub = createClient({ url: process.env.REDIS_URL });
+    const sub = pub.duplicate();
+    pub.on('error', (e) => console.error('[Redis pub]', e.message));
+    sub.on('error', (e) => console.error('[Redis sub]', e.message));
+    Promise.all([pub.connect(), sub.connect()]).then(() => {
+      io.adapter(createAdapter(pub, sub));
+      console.log('[Socket.io] Redis adapter enabled.');
+    }).catch((e) => console.error('[Socket.io] Redis adapter failed:', e.message));
+  } catch (e) { console.error('[Socket.io] Redis adapter unavailable:', e.message); }
+}
+
 // Every socket must carry a valid login token; it decides who the socket is
 io.use(require('./middleware/socketAuth'));
 
@@ -171,7 +195,7 @@ io.use(require('./middleware/socketAuth'));
 matrimonialSocket(io);       // Handles matrimonial:* events (backward compat)
 chatSocketService(io);       // Handles chat:* events (member, group, community, support)
 setIO(io);                   // Store io in registry for service-layer access
-startNotificationScheduler(io); // Start scheduled alert processor
+if (IS_PRIMARY) startNotificationScheduler(io); // Start scheduled alert processor
 
 // Attach io to app for access in controllers
 app.set('io', io);

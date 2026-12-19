@@ -57,6 +57,47 @@ const AdminProfileSettings = () => {
   const [loading, setLoading] = useState(true);
   const [toast, setToast] = useState(null);
 
+  // Login email / password (each asks for the current password)
+  const [emailForm, setEmailForm] = useState({ newEmail: '', currentPassword: '' });
+  const [pwForm, setPwForm] = useState({ currentPassword: '', newPassword: '', confirm: '' });
+  const [emailSaving, setEmailSaving] = useState(false);
+  const [pwSaving, setPwSaving] = useState(false);
+
+  const handleChangeEmail = async () => {
+    setEmailSaving(true);
+    try {
+      const res = await axiosPrivate.put('/auth/change-email', emailForm);
+      const email = res.data?.email || emailForm.newEmail.trim().toLowerCase();
+      setFormData(prev => ({ ...prev, email }));
+      updateAdminUser({ ...(adminUser || {}), email });
+      setEmailForm({ newEmail: '', currentPassword: '' });
+      setToast({ message: res.data?.message || 'Email updated.', type: 'success' });
+    } catch (err) {
+      setToast({ message: err.response?.data?.message || 'Could not change the email.', type: 'error' });
+    } finally {
+      setEmailSaving(false);
+    }
+  };
+
+  const handleChangePassword = async () => {
+    if (pwForm.newPassword !== pwForm.confirm) {
+      setToast({ message: 'New password and confirmation do not match.', type: 'error' });
+      return;
+    }
+    setPwSaving(true);
+    try {
+      const res = await axiosPrivate.put('/auth/change-password', {
+        currentPassword: pwForm.currentPassword, newPassword: pwForm.newPassword
+      });
+      setPwForm({ currentPassword: '', newPassword: '', confirm: '' });
+      setToast({ message: res.data?.message || 'Password updated.', type: 'success' });
+    } catch (err) {
+      setToast({ message: err.response?.data?.message || 'Could not change the password.', type: 'error' });
+    } finally {
+      setPwSaving(false);
+    }
+  };
+
   useEffect(() => {
     const loadProfile = async () => {
       setLoading(true);
@@ -118,10 +159,9 @@ const AdminProfileSettings = () => {
         payload = new FormData();
         payload.append('avatarFile', avatarFile);
         payload.append('name', formData.name);
-        payload.append('email', formData.email);
         payload.append('bio', formData.bio);
       } else {
-        payload = { name: formData.name, email: formData.email, bio: formData.bio, avatar: formData.avatar };
+        payload = { name: formData.name, bio: formData.bio, avatar: formData.avatar };
       }
 
       const result = await authService.updateProfile(payload);
@@ -224,8 +264,8 @@ const AdminProfileSettings = () => {
             <FormField label="Phone Number" icon={Phone} hint="Phone cannot be changed">
               <input type="text" value={formData.phone} readOnly className={`${inputClass} bg-gray-100 text-gray-500 cursor-not-allowed`} />
             </FormField>
-            <FormField label="Email" icon={Mail}>
-              <input type="email" value={formData.email} onChange={e => handleChange('email', e.target.value)} className={inputClass} placeholder="your@email.com" />
+            <FormField label="Email" icon={Mail} hint="Change it in “Login Email” below">
+              <input type="email" value={formData.email} readOnly className={`${inputClass} bg-gray-100 text-gray-500 cursor-not-allowed`} placeholder="No email set" />
             </FormField>
             <FormField label="Role" icon={Shield} hint="Assigned by the system">
               <input type="text" value={formData.designation} readOnly className={`${inputClass} bg-gray-100 text-gray-500 cursor-not-allowed`} />
@@ -242,6 +282,44 @@ const AdminProfileSettings = () => {
             />
             <p className="text-right text-[11px] text-gray-400 mt-0.5">{formData.bio?.length || 0}/300</p>
           </FormField>
+        </div>
+
+        {/* Login Email */}
+        <div className="bg-white p-6 rounded-2xl border border-gray-100 shadow-sm space-y-4">
+          <h3 className="text-sm font-bold text-gray-800 border-b border-gray-100 pb-2 mb-2">Login Email</h3>
+          <p className="text-xs text-gray-500 font-medium">Current: <span className="font-bold text-gray-700">{formData.email || 'not set'}</span>. You can log in with this email or your phone number.</p>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <FormField label="New Email" icon={Mail}>
+              <input type="email" value={emailForm.newEmail} onChange={e => setEmailForm(p => ({ ...p, newEmail: e.target.value }))} className={inputClass} placeholder="new@email.com" autoComplete="off" />
+            </FormField>
+            <FormField label="Current Password" icon={Shield}>
+              <input type="password" value={emailForm.currentPassword} onChange={e => setEmailForm(p => ({ ...p, currentPassword: e.target.value }))} className={inputClass} placeholder="To confirm it's you" autoComplete="current-password" />
+            </FormField>
+          </div>
+          <button onClick={handleChangeEmail} disabled={emailSaving || !emailForm.newEmail || !emailForm.currentPassword}
+            className="px-5 py-2.5 rounded-xl bg-brand-primary text-white text-sm font-bold disabled:opacity-50 transition-all">
+            {emailSaving ? 'Updating...' : 'Update Email'}
+          </button>
+        </div>
+
+        {/* Change Password */}
+        <div className="bg-white p-6 rounded-2xl border border-gray-100 shadow-sm space-y-4">
+          <h3 className="text-sm font-bold text-gray-800 border-b border-gray-100 pb-2 mb-2">Change Password</h3>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <FormField label="Current Password" icon={Shield}>
+              <input type="password" value={pwForm.currentPassword} onChange={e => setPwForm(p => ({ ...p, currentPassword: e.target.value }))} className={inputClass} autoComplete="current-password" />
+            </FormField>
+            <FormField label="New Password" icon={Shield} hint="6 to 30 characters">
+              <input type="password" value={pwForm.newPassword} onChange={e => setPwForm(p => ({ ...p, newPassword: e.target.value }))} className={inputClass} autoComplete="new-password" />
+            </FormField>
+            <FormField label="Confirm New Password" icon={Shield}>
+              <input type="password" value={pwForm.confirm} onChange={e => setPwForm(p => ({ ...p, confirm: e.target.value }))} className={inputClass} autoComplete="new-password" />
+            </FormField>
+          </div>
+          <button onClick={handleChangePassword} disabled={pwSaving || !pwForm.currentPassword || !pwForm.newPassword || !pwForm.confirm}
+            className="px-5 py-2.5 rounded-xl bg-brand-primary text-white text-sm font-bold disabled:opacity-50 transition-all">
+            {pwSaving ? 'Updating...' : 'Update Password'}
+          </button>
         </div>
       </div>
     </div>

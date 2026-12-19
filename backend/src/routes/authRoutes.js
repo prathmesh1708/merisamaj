@@ -11,6 +11,8 @@ const {
   refreshAdmin,
   refreshHead,
   updateProfile,
+  changePassword,
+  changeEmail,
   sendOtp,
   verifyOtp,
   sendChangePhoneOtp,
@@ -66,6 +68,9 @@ router.post('/fcm-token', protect, notifCtrl.registerPushToken);
 router.delete('/fcm-token', protect, notifCtrl.unregisterPushToken);
 
 // Profile update handles avatar & cover upload via Cloudinary / memory fallback
+// Logged-in user changes their own password / login e-mail (current password required)
+router.put('/change-password', protect, changePassword);
+router.put('/change-email', protect, changeEmail);
 router.put('/update-profile', protect, upload.uploadProfileMedia, validateUpdateProfile, updateProfile);
 
 module.exports = router;

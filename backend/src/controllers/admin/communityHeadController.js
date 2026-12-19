@@ -2,7 +2,7 @@ const User = require('../../models/User');
 const Community = require('../../models/Community');
 const HeadActivityLog = require('../../models/HeadActivityLog');
 const mongoose = require('mongoose');
-const bcrypt = require('bcryptjs');
+const bcrypt = require('../../utils/bcrypt');
 const { resolveAvatarUpload } = require('../../utils/avatarUploadHelper');
 const { invalidateEffectiveCache } = require('../../services/modulePermissionService');
 

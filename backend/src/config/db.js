@@ -7,7 +7,9 @@ const connectDB = async () => {
       throw new Error('MONGO_URI environment variable is not defined!');
     }
     const conn = await mongoose.connect(config.mongoUri, {
-      // Modern mongoose version doesn't require deprecated options
+      // 4 backend processes share one Atlas cluster (about 500 connections): cap each pool
+      maxPoolSize: 100,
+      minPoolSize: 10
     });
     console.log(`MongoDB Connected: ${conn.connection.host}`);
 

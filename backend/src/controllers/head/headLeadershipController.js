@@ -1,6 +1,6 @@
 const User = require('../../models/User');
 const Leadership = require('../../models/Leadership');
-const bcrypt = require('bcryptjs');
+const bcrypt = require('../../utils/bcrypt');
 const { inheritTenantPayload } = require('../../utils/queryScopeHelper');
 
 // @desc    Create a new Sub-Leader (App Leader with login OR Offline Board Leader)

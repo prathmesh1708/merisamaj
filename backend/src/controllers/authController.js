@@ -1,6 +1,8 @@
 const mongoose = require('mongoose');
 const { isRegistrationComplete, hasStepDetails, nextRegistrationStep } = require('../utils/registration');
 const { syncMembership } = require('../services/membershipService');
+const membershipSyncedAt = new Map(); // userId -> last membership sync time (per process)
+setInterval(() => { const old = Date.now() - 60000; for (const [k, t] of membershipSyncedAt) if (t < old) membershipSyncedAt.delete(k); }, 60000).unref();
 const jwt = require('jsonwebtoken');
 const User = require('../models/User');
 const config = require('../config/config');
@@ -163,8 +165,10 @@ const getUserResponsePayload = (user) => {
 // are free for the new account. Deactivated / blocked accounts are NOT freed — those
 // people must contact the admin instead of creating a second account.
 const releaseDeletedAccount = async (phone, email) => {
-  const or = [{ phone }];
+  const or = [];
+  if (phone) or.push({ phone });
   if (email) or.push({ email });
+  if (!or.length) return;
   const old = await User.find({ $or: or, accountStatus: 'deleted' }).select('_id phone email loginId').lean();
   for (const u of old) {
     const tag = `deleted-${Date.now()}-${String(u._id).slice(-6)}`;
@@ -396,7 +400,12 @@ const loginUser = async (req, res) => {
 const getMe = async (req, res) => {
   try {
     try {
-      await syncMembership(req.user._id);
+      // Plans change rarely: re-check at most every 20 s per member (buying/cancelling syncs directly)
+      const syncKey = String(req.user._id);
+      if (Date.now() - (membershipSyncedAt.get(syncKey) || 0) > 20000) {
+        membershipSyncedAt.set(syncKey, Date.now());
+        await syncMembership(req.user._id);
+      }
     } catch (syncErr) {
       console.warn('[MembershipSync] getMe:', syncErr.message);
     }
@@ -1463,6 +1472,13 @@ const changePassword = async (req, res) => {
       return res.status(400).json({ success: false, message: 'Current password and new password are required.' });
     }
 
+    if (String(newPassword).length < 6 || String(newPassword).length > 30) {
+      return res.status(400).json({ success: false, message: 'New password must be 6 to 30 characters.' });
+    }
+    if (newPassword === currentPassword) {
+      return res.status(400).json({ success: false, message: 'New password must be different from the current one.' });
+    }
+
     const user = await User.findById(req.user._id);
     if (!user) {
       return res.status(404).json({ success: false, message: 'User not found.' });
@@ -1499,7 +1515,41 @@ const changePassword = async (req, res) => {
   }
 };
 
+// @desc    Change my login e-mail (asks for the current password)
+// @route   PUT /api/auth/change-email
+// @access  Private
+const changeEmail = async (req, res) => {
+  try {
+    const { newEmail, currentPassword } = req.body;
+    const email = String(newEmail || '').trim().toLowerCase();
+    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) {
+      return res.status(400).json({ success: false, message: 'Enter a valid email address.' });
+    }
+    if (!currentPassword) {
+      return res.status(400).json({ success: false, message: 'Enter your current password to change the email.' });
+    }
+    const user = await User.findById(req.user._id);
+    if (!user) return res.status(404).json({ success: false, message: 'User not found.' });
+    if (!(await user.matchPassword(currentPassword))) {
+      return res.status(400).json({ success: false, message: 'Incorrect current password.' });
+    }
+    if (user.email === email) {
+      return res.status(400).json({ success: false, message: 'That is already your email.' });
+    }
+    await releaseDeletedAccount('', email);
+    const taken = await User.findOne({ email, _id: { $ne: user._id } }).select('_id').lean();
+    if (taken) return res.status(400).json({ success: false, message: 'This email address is already used by another account.' });
+
+    user.email = email;
+    await user.save();
+    res.json({ success: true, message: 'Email updated. Use it to log in from now on.', email });
+  } catch (error) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+};
+
 module.exports = {
+  changeEmail,
   registerUser,
   loginUser,
   getMe,

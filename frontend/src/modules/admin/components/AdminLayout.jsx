@@ -7,6 +7,7 @@ import { useData } from '../../member/context/DataProvider';
 import { Avatar } from '../../member/components/common/Avatar';
 import { useAdminAuth } from '../auth/useAdminAuth';
 import { NotificationBell } from '../../member/components/layout/NotificationBell';
+import { axiosPrivate } from '../../../core/api/axiosPrivate';
 import { getCommunityRequestCount } from '../services/communityService';
 import { supportService, matrimonialSupportService } from '../services/supportService';
 import LanguageSwitcher from '../../../core/i18n/LanguageSwitcher';
@@ -22,8 +23,24 @@ export const AdminLayout = () => {
   const [expandedItems, setExpandedItems] = useState({});
   const [isProfileMenuOpen, setIsProfileMenuOpen] = useState(false);
 
-  // Calculate real-time pending approvals count
-  const pendingCount = members.filter(m => !m.isVerified).length;
+  // Red badge on Users = members who registered since the admin last opened All Users.
+  // Opening the page marks them as seen, so the badge disappears until someone new joins.
+  const SEEN_KEY = 'admin_users_seen_at';
+  const [pendingCount, setPendingCount] = useState(0);
+  useEffect(() => {
+    let cancelled = false;
+    if (location.pathname.startsWith('/admin/users')) {
+      localStorage.setItem(SEEN_KEY, new Date().toISOString());
+      setPendingCount(0);
+      return undefined;
+    }
+    if (!localStorage.getItem(SEEN_KEY)) localStorage.setItem(SEEN_KEY, new Date().toISOString());
+    const since = localStorage.getItem(SEEN_KEY);
+    axiosPrivate.get('/admin/users/stats', { params: { since } })
+      .then(res => { if (!cancelled) setPendingCount(Number(res.data?.data?.newSinceSeen) || 0); })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, [location.pathname]);
 
   // New communities / sub-communities members asked for ("Other") — red badge on Communities.
   // Refreshed on every page change and when the Communities page handles a request.
