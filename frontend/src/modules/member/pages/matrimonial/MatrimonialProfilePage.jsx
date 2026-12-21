@@ -17,6 +17,7 @@ import {
 } from '../../../../core/api/matrimonialService';
 import MatchScoreBadge from './components/MatchScoreBadge';
 import MarriageSuccessScreen from './components/MarriageSuccessScreen';
+import PhotoLightbox from './components/PhotoLightbox';
 import { disabilityLabel } from './disabilityOptions';
 import { publicAppUrl } from '../../../../core/utils/publicUrl';
 import PhotoGuard from '../../../../core/components/PhotoGuard';
@@ -59,7 +60,9 @@ const MatrimonialProfilePage = () => {
   const [loading, setLoading]         = useState(true);
   const [error, setError]             = useState(null);
   const [activePhotoIndex, setActivePhotoIndex] = useState(0);
+  const [photoViewerOpen, setPhotoViewerOpen] = useState(false);
   const swipeStartRef = useRef(null);
+  const didSwipeRef = useRef(false);
   const [isMenuOpen, setIsMenuOpen]   = useState(false);
   const [toast, setToast]             = useState('');
   const [interestStatus, setInterestStatus] = useState(null); // null | 'sent' | 'received' | 'accepted'
@@ -119,9 +122,9 @@ const MatrimonialProfilePage = () => {
 
   // Scroll lock for overlay
   useEffect(() => {
-    document.body.style.overflow = (isMenuOpen || reportModal) ? 'hidden' : '';
+    document.body.style.overflow = (isMenuOpen || reportModal || photoViewerOpen) ? 'hidden' : '';
     return () => { document.body.style.overflow = ''; };
-  }, [isMenuOpen, reportModal]);
+  }, [isMenuOpen, reportModal, photoViewerOpen]);
 
   if (loading) return (
     <div className="min-h-screen bg-slate-50 flex items-center justify-center">
@@ -359,17 +362,26 @@ View plans?`)) navigate('/member/matrimonial/subscription');
 
         {/* Photo */}
         <div
-          className="relative w-full aspect-[3/4] max-h-[min(480px,72dvh)] overflow-hidden"
+          className={`relative w-full aspect-[3/4] max-h-[min(480px,72dvh)] overflow-hidden ${displayPhotos.length > 0 && !profile.photoLockedByPlan ? 'cursor-pointer' : ''}`}
           style={{ touchAction: 'pan-y' }}
-          onTouchStart={(e) => { const t = e.touches[0]; swipeStartRef.current = { x: t.clientX, y: t.clientY }; }}
+          onTouchStart={(e) => {
+            didSwipeRef.current = false;
+            const t = e.touches[0];
+            swipeStartRef.current = { x: t.clientX, y: t.clientY };
+          }}
           onTouchEnd={(e) => {
             const st = swipeStartRef.current; swipeStartRef.current = null;
-            if (!st || displayPhotos.length < 2 || !isPhotoVisible) return;
+            if (!st || displayPhotos.length < 2 || profile.photoLockedByPlan) return;
             const t = e.changedTouches[0];
             const dx = t.clientX - st.x; const dy = t.clientY - st.y;
             if (Math.abs(dx) < 40 || Math.abs(dx) < Math.abs(dy) * 1.2) return; // a scroll, not a swipe
+            didSwipeRef.current = true;
             // swipe left → next photo, swipe right → previous
             setActivePhotoIndex(i => Math.min(displayPhotos.length - 1, Math.max(0, i + (dx < 0 ? 1 : -1))));
+          }}
+          onClick={() => {
+            if (didSwipeRef.current) { didSwipeRef.current = false; return; }
+            if (displayPhotos.length > 0 && !profile.photoLockedByPlan) setPhotoViewerOpen(true);
           }}
         >
           {displayPhotos.length > 0 && isPhotoVisible ? (
@@ -794,6 +806,20 @@ View plans?`)) navigate('/member/matrimonial/subscription');
             </button>
           </div>
         </div>
+      )}
+
+      {/* ─── FULLSCREEN PHOTO VIEWER ─── */}
+      {photoViewerOpen && displayPhotos.length > 0 && !profile.photoLockedByPlan && (
+        <PhotoLightbox
+          photos={displayPhotos}
+          initialIndex={activePhotoIndex}
+          protectPhotos={protectPhotos}
+          title={name ? `${name}${age ? `, ${age}` : ''}` : ''}
+          onClose={(lastIndex) => {
+            if (typeof lastIndex === 'number') setActivePhotoIndex(lastIndex);
+            setPhotoViewerOpen(false);
+          }}
+        />
       )}
 
       {/* ─── TOAST ─── */}

@@ -5,13 +5,12 @@
  *   router.post('/send', protect, checkFeature('chat'), controller);
  */
 const UserSubscription = require('../models/UserSubscription');
-const MatrimonialSettings = require('../models/MatrimonialSettings');
 const SubscriptionPlan = require('../models/SubscriptionPlan');
 const { withMatrimonialDefaults, getAppPermissions, LIMIT_PERIOD_DEFAULTS } = require('../services/planFeatureDefaults');
 
-// Fills any feature the Free plan document does not define.
+// Fills any feature the Free plan document does not define (0 / false when not configured).
 const FREE_FALLBACK = {
-  profileViewsPerDay: 10, interestLimit: 5, messageLimit: -1, advancedFilters: false,
+  profileViewsPerDay: 0, interestLimit: 0, messageLimit: 0, advancedFilters: false,
   visitorHistory: false, chat: false, profileBoosts: 0, highlightProfile: false,
   priorityListing: false, contactDetailsAccess: false, unlimitedShortlist: false,
   readReceipts: false, profileBadge: false, crossCommunityVisibility: false, communityFilter: false,
@@ -70,29 +69,10 @@ const getEffectiveFeatures = async (userId) => {
     return { features, subscription: null };
   }
 
-  // No Free plan configured: built-in defaults.
-  const settings = await MatrimonialSettings.findOne().lean();
+  // No active subscription and no active Free (₹0) plan: require a subscription plan.
   return {
     features: {
-      profileViewsPerDay:   10,
-      interestLimit:        settings?.freeInterestLimit ?? 5,
-      messageLimit:         -1,
-      advancedFilters:      false,
-      visitorHistory:       false,
-      chat:                 false, // paid feature — unlocked by a plan that includes chat
-      profileBoosts:        0,
-      highlightProfile:     false,
-      priorityListing:      false,
-      contactDetailsAccess: false,
-      unlimitedShortlist:   false,
-      readReceipts:         false,
-      profileBadge:         false,
-      crossCommunityVisibility: false,
-      viewOtherSubCommunityProfile: false,
-      viewAllSubCommunityProfiles: false,
-      allSubCommunitiesAccess: false,
-      superInterestsPerMonth: 0,
-      viewProfilePhotos: false,
+      ...FREE_FALLBACK,
       ...LIMIT_PERIOD_DEFAULTS
     },
     subscription: null
