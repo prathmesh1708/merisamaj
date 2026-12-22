@@ -42,7 +42,7 @@ beforeEach(() => {
   ];
   Object.assign(originals, {
     cFind: Community.findById, uFind: User.find, uOne: User.findOne, uUpd: User.updateOne,
-    cityOne: City.findOne, cityCreate: City.create, cityExists: City.exists
+    cityOne: City.findOne, cityCreate: City.create, cityExists: City.exists, cityUpd: City.updateOne
   });
   Community.findById = () => q(() => community);
   User.find = () => q(() => users);
@@ -51,10 +51,15 @@ beforeEach(() => {
   City.findOne = (f) => q(() => cities.find(c => f.name.test(c.name) && f.state.test(c.state)) || null);
   City.create = async (d) => { const c = { _id: id(), ...d }; cities.push(c); return c; };
   City.exists = async (f) => cities.some(c => String(c._id) === String(f._id) && c.isActive);
+  City.updateOne = async (f, u) => {
+    const c = cities.find(x => String(x._id) === String(f._id));
+    if (c && !c.code && u?.$set?.code) c.code = u.$set.code;
+  };
 });
 afterEach(() => {
   Community.findById = originals.cFind; User.find = originals.uFind; User.findOne = originals.uOne;
   User.updateOne = originals.uUpd; City.findOne = originals.cityOne; City.create = originals.cityCreate; City.exists = originals.cityExists;
+  City.updateOne = originals.cityUpd;
 });
 
 const list = async (subName, query = {}) =>

@@ -4,7 +4,7 @@
  * Data: GET /admin/communities/:id/people?type=...&q=...
  */
 import { useEffect, useRef, useState } from 'react';
-import { X, Search, User, Phone, MapPin } from 'lucide-react';
+import { X, Search, User, Phone, MapPin, UserMinus } from 'lucide-react';
 import { axiosPrivate } from '../../../../core/api/axiosPrivate';
 
 const ROLE_LABELS = {
@@ -28,7 +28,27 @@ const CommunityPeopleModal = ({ communityId, communityName, type, title, onClose
   const [limit, setLimit] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [demotingId, setDemotingId] = useState(null);
   const seq = useRef(0);
+
+  const handleRemoveRole = async (person) => {
+    const label = roleLabel(person);
+    if (!window.confirm(`Remove ${person.name || 'this user'} from ${label}? They will remain a regular member.`)) return;
+    setDemotingId(person._id);
+    try {
+      await axiosPrivate.patch(`/admin/users/${person._id}/remove-head-role`);
+      if (type === 'users') {
+        setPeople(prev => prev.map(item => item._id === person._id ? { ...item, role: 'user', accountType: null } : item));
+      } else {
+        setPeople(prev => prev.filter(item => item._id !== person._id));
+        setTotal(t => Math.max(0, t - 1));
+      }
+    } catch (err) {
+      alert(err.response?.data?.message || 'Failed to remove head role');
+    } finally {
+      setDemotingId(null);
+    }
+  };
 
   // Load on open, then again (debounced) while the admin types
   useEffect(() => {
@@ -144,6 +164,32 @@ const CommunityPeopleModal = ({ communityId, communityName, type, title, onClose
                         {p.memberId && <span>ID {p.memberId}</span>}
                       </div>
                     </div>
+                    {roleLabel(p) !== 'Member' && p.role !== 'admin' && (
+                      <button
+                        type="button"
+                        disabled={demotingId === p._id}
+                        onClick={() => handleRemoveRole(p)}
+                        title={`Remove ${roleLabel(p)} role`}
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: '5px',
+                          padding: '6px 10px',
+                          borderRadius: '10px',
+                          border: '1px solid #fecdd3',
+                          background: '#fff1f2',
+                          color: '#be123c',
+                          fontSize: '0.74rem',
+                          fontWeight: 700,
+                          cursor: demotingId === p._id ? 'wait' : 'pointer',
+                          flexShrink: 0,
+                          opacity: demotingId === p._id ? 0.6 : 1
+                        }}
+                      >
+                        <UserMinus size={13} />
+                        {demotingId === p._id ? 'Removing…' : 'Remove Role'}
+                      </button>
+                    )}
                   </div>
                 );
               })}

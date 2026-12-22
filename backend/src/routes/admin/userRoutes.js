@@ -24,7 +24,8 @@ router.patch('/:id/suspend', ctrl.suspendUser);
 router.patch('/:id/block', ctrl.blockUser);
 router.patch('/:id/activate', ctrl.activateUser);
 
-// Head assignment action
+// Head assignment / removal actions
 router.post('/:id/assign-head', ctrl.assignHeadToUserCommunity);
+router.patch('/:id/remove-head-role', authorize('admin'), ctrl.removeHeadRole);
 
 module.exports = router;

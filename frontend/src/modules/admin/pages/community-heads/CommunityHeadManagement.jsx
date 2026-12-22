@@ -9,7 +9,7 @@ import { CommunityHeadForm } from './components/CommunityHeadForm';
 
 const CommunityHeadManagement = () => {
   const navigate = useNavigate();
-  const { heads, stats, loading, error, handleStatusChange, handleDeleteHead, handleUpdateHead, createHead, refreshData } = useCommunityHeads();
+  const { heads, stats, loading, error, handleStatusChange, handleDeleteHead, handleDemoteHead, handleUpdateHead, createHead, refreshData } = useCommunityHeads();
   const [searchQuery, setSearchQuery] = useState('');
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [editingHead, setEditingHead] = useState(null);
@@ -127,6 +127,7 @@ const CommunityHeadManagement = () => {
               searchQuery={searchQuery}
               onStatusChange={handleStatusChange}
               onDelete={handleDeleteHead}
+              onDemote={handleDemoteHead}
               onEdit={(head) => { setEditingHead(head); setIsFormOpen(true); }}
               onRowClick={(id) => navigate(`/admin/community-heads/${id}`)}
             />

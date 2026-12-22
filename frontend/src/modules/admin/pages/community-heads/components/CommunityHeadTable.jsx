@@ -3,13 +3,13 @@ import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Avatar } from '../../../../member/components/common/Avatar';
 import { 
-  MoreVertical, ShieldAlert, ShieldCheck, Clock, Settings, Search, Filter, Mail, Phone, ChevronRight, Trash2, Edit
+  MoreVertical, ShieldAlert, ShieldCheck, Clock, Settings, Search, Filter, Mail, Phone, ChevronRight, Trash2, Edit, UserMinus
 } from 'lucide-react';
 
 const MENU_WIDTH = 192;
-const MENU_HEIGHT = 150;
+const MENU_HEIGHT = 190;
 
-export const CommunityHeadTable = ({ heads, searchQuery, onStatusChange, onDelete, onEdit, onRowClick }) => {
+export const CommunityHeadTable = ({ heads, searchQuery, onStatusChange, onDelete, onDemote, onEdit, onRowClick }) => {
   // The ⋮ menu is drawn in a portal with fixed position, next to its button. Drawn inside
   // the table it overflowed the table's scroll box, which made scrollbars appear and
   // disappear and the menu blink.
@@ -196,6 +196,18 @@ export const CommunityHeadTable = ({ heads, searchQuery, onStatusChange, onDelet
                               </button>
                             )}
                             <div className="h-px bg-gray-100 my-1"></div>
+                            {onDemote && (
+                              <button 
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  onDemote(head.id);
+                                  closeMenu();
+                                }}
+                                className="w-full text-left px-4 py-2.5 text-xs font-semibold text-amber-600 hover:bg-amber-50 flex items-center gap-2 transition-colors"
+                              >
+                                <UserMinus size={14} /> Remove Head Role
+                              </button>
+                            )}
                             <button 
                               onClick={(e) => {
                                 e.stopPropagation();

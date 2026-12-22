@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import { communityHeadService } from '../services/communityHeadService';
+import { userService } from '../services/userService';
 
 export const useCommunityHeads = () => {
   const [heads, setHeads] = useState([]);
@@ -64,6 +65,21 @@ export const useCommunityHeads = () => {
     }
   };
 
+  const handleDemoteHead = async (id) => {
+    if (!window.confirm("Remove this person's Community Head role and turn them into a regular member? Their member account will be kept.")) return false;
+    try {
+      await userService.removeHeadRole(id);
+      const newStats = await communityHeadService.getStats();
+      setStats(newStats);
+      setHeads(prev => prev.filter(h => h.id !== id));
+      return true;
+    } catch (err) {
+      console.error('Failed to remove head role:', err);
+      alert(err.response?.data?.message || err.message || 'Failed to remove head role');
+      return false;
+    }
+  };
+
   const handleUpdateHead = async (id, data) => {
     setLoading(true);
     try {
@@ -99,6 +115,7 @@ export const useCommunityHeads = () => {
     refreshData: fetchDashboardData,
     handleStatusChange,
     handleDeleteHead,
+    handleDemoteHead,
     handleUpdateHead,
     createHead
   };

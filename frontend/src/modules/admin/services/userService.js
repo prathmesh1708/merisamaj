@@ -92,9 +92,14 @@ export const userService = {
     return res.data;
   },
 
-  // ─── Assign / Promote Head for Member's Community ──────────────────────────
+  // ─── Assign / Promote / Demote Head for Member ─────────────────────────────
   assignHead: async (userId, data) => {
     const res = await axiosPrivate.post(`${API}/${userId}/assign-head`, data);
+    return res.data;
+  },
+
+  removeHeadRole: async (userId) => {
+    const res = await axiosPrivate.patch(`${API}/${userId}/remove-head-role`);
     return res.data;
   },
 };

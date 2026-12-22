@@ -3,7 +3,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import {
   X, User, Users, Briefcase, FileText, Activity, Shield, Heart, MapPin,
   Building2, Calendar, Phone, Mail, ShieldCheck, ShieldAlert, ShieldBan,
-  Loader2, CheckCircle2, Clock, Crown, AlertCircle, Fingerprint
+  Loader2, CheckCircle2, Clock, Crown, AlertCircle, Fingerprint, UserMinus
 } from 'lucide-react';
 import { AadhaarDetailsPanel } from './AadhaarDetailsPanel';
 import { Avatar } from '../../../../member/components/common/Avatar';
@@ -36,6 +36,28 @@ export const UserProfileDrawer = ({ userId, isOpen, onClose, onActionComplete })
   const [genderDraft, setGenderDraft] = useState('');
   const [savingGender, setSavingGender] = useState(false);
   const [genderError, setGenderError] = useState('');
+  const [demotingRole, setDemotingRole] = useState(false);
+
+  const isHeadOrSubHead = user && (
+    user.role === 'head' ||
+    user.role === 'sub_head' ||
+    ['community_head', 'head', 'local_head', 'community_sub_head', 'local_sub_head', 'leadership'].includes(user.accountType)
+  );
+
+  const handleRemoveHeadRole = async () => {
+    if (!user || demotingRole) return;
+    if (!window.confirm(`Remove ${user.name}'s head/sub-head role and demote them to a regular member?`)) return;
+    setDemotingRole(true);
+    try {
+      const res = await userService.removeHeadRole(userId);
+      setUser(prev => prev ? { ...prev, ...res.data, role: 'user', accountType: null } : prev);
+      if (onActionComplete) onActionComplete();
+    } catch (e) {
+      alert(e.response?.data?.message || 'Failed to remove head role.');
+    } finally {
+      setDemotingRole(false);
+    }
+  };
 
   const saveGender = async () => {
     if (!genderDraft || !user) return;
@@ -396,6 +418,25 @@ export const UserProfileDrawer = ({ userId, isOpen, onClose, onActionComplete })
                             {user.createdAt ? new Date(user.createdAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' }) : '—'}
                           </p>
                         </div>
+                        {isHeadOrSubHead && (
+                          <div className="p-4 bg-rose-50/70 rounded-xl border border-rose-100 col-span-2 flex items-center justify-between gap-4">
+                            <div>
+                              <p className="text-xs font-bold text-rose-900">Head / Sub-Head Role Active</p>
+                              <p className="text-[11px] text-rose-700 mt-0.5">
+                                Remove this person from Community Head / Local Head / Sub-Head and keep them as a regular member.
+                              </p>
+                            </div>
+                            <button
+                              type="button"
+                              disabled={demotingRole}
+                              onClick={handleRemoveHeadRole}
+                              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold shrink-0 disabled:opacity-60 transition-colors"
+                            >
+                              <UserMinus size={14} />
+                              {demotingRole ? 'Removing…' : 'Remove Head Role'}
+                            </button>
+                          </div>
+                        )}
                       </div>
                     </div>
                   )}

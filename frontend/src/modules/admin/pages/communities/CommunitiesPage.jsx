@@ -1934,6 +1934,23 @@ Module access was not saved: ${moduleErr.response?.data?.message || moduleErr.me
     setAssignHeadModal({ loc: loc || { name: head.city }, grp: grp || { name: head.group || 'Group 1' }, accountType, isEdit: true });
   };
 
+  // Demote a Local Head / Local Sub Head back to a regular member (keeps account)
+  const handleDemoteLocalLeader = async (head, accountType) => {
+    const headId = head._id || head.id;
+    const roleLabel = accountType === 'local_head' ? 'Local Head' : 'Local Sub-Head';
+    if (!window.confirm(`Remove ${head.name} from ${roleLabel}? Their member account will be kept.`)) return;
+    try {
+      await axiosPrivate.patch(`/admin/users/${headId}/remove-head-role`);
+      alert(`${head.name} removed from ${roleLabel} (now a regular member).`);
+      setViewHeadsModal(null);
+      fetchLocationData();
+      if (onRefreshCommunities) onRefreshCommunities();
+    } catch (err) {
+      console.error('Failed to remove head role:', err);
+      alert(err.response?.data?.message || 'Failed to remove head role');
+    }
+  };
+
   // Delete a Local Head / Local Sub Head
   const handleDeleteLocalLeader = async (head, accountType) => {
     const headId = head._id || head.id;
@@ -2562,7 +2579,8 @@ The account is removed and can no longer log in. This cannot be undone from here
                         </div>
                         <div style={{ display: 'flex', gap: '6px' }}>
                           <button type="button" title="Edit" onClick={() => { setGroupDetailModal(null); openEditLocalHeadModal(leader, groupDetailModal.loc, groupDetailModal.grp, 'local_head'); }} style={{ width: '30px', height: '30px', borderRadius: '8px', border: '1px solid #c7d2fe', background: '#fff', color: '#4f46e5', cursor: 'pointer' }}>✏️</button>
-                          <button type="button" title="Delete" onClick={() => { setGroupDetailModal(null); handleDeleteLocalLeader(leader, 'local_head'); }} style={{ width: '30px', height: '30px', borderRadius: '8px', border: '1px solid #fecaca', background: '#fff1f2', color: '#dc2626', cursor: 'pointer' }}>🗑️</button>
+                          <button type="button" title="Remove Role (Keep Member)" onClick={() => { setGroupDetailModal(null); handleDemoteLocalLeader(leader, 'local_head'); }} style={{ padding: '0 8px', height: '30px', borderRadius: '8px', border: '1px solid #fde68a', background: '#fffbeb', color: '#b45309', fontSize: '0.72rem', fontWeight: 700, cursor: 'pointer' }}>Remove Role</button>
+                          <button type="button" title="Delete Account" onClick={() => { setGroupDetailModal(null); handleDeleteLocalLeader(leader, 'local_head'); }} style={{ width: '30px', height: '30px', borderRadius: '8px', border: '1px solid #fecaca', background: '#fff1f2', color: '#dc2626', cursor: 'pointer' }}>🗑️</button>
                         </div>
                       </div>
                     ))}
@@ -2592,7 +2610,8 @@ The account is removed and can no longer log in. This cannot be undone from here
                         </div>
                         <div style={{ display: 'flex', gap: '6px' }}>
                           <button type="button" title="Edit" onClick={() => { setGroupDetailModal(null); openEditLocalHeadModal(leader, groupDetailModal.loc, groupDetailModal.grp, 'local_sub_head'); }} style={{ width: '30px', height: '30px', borderRadius: '8px', border: '1px solid #e2e8f0', background: '#fff', color: '#4f46e5', cursor: 'pointer' }}>✏️</button>
-                          <button type="button" title="Delete" onClick={() => { setGroupDetailModal(null); handleDeleteLocalLeader(leader, 'local_sub_head'); }} style={{ width: '30px', height: '30px', borderRadius: '8px', border: '1px solid #fecaca', background: '#fff1f2', color: '#dc2626', cursor: 'pointer' }}>🗑️</button>
+                          <button type="button" title="Remove Role (Keep Member)" onClick={() => { setGroupDetailModal(null); handleDemoteLocalLeader(leader, 'local_sub_head'); }} style={{ padding: '0 8px', height: '30px', borderRadius: '8px', border: '1px solid #fde68a', background: '#fffbeb', color: '#b45309', fontSize: '0.72rem', fontWeight: 700, cursor: 'pointer' }}>Remove Role</button>
+                          <button type="button" title="Delete Account" onClick={() => { setGroupDetailModal(null); handleDeleteLocalLeader(leader, 'local_sub_head'); }} style={{ width: '30px', height: '30px', borderRadius: '8px', border: '1px solid #fecaca', background: '#fff1f2', color: '#dc2626', cursor: 'pointer' }}>🗑️</button>
                         </div>
                       </div>
                     ))}
@@ -2819,6 +2838,17 @@ The account is removed and can no longer log in. This cannot be undone from here
                             }}
                           >
                             🛡️ Powers
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDemoteLocalLeader(head, viewHeadsModal.type || 'local_head')}
+                            title="Remove Role (Keep Member)"
+                            style={{
+                              fontSize: '0.75rem', fontWeight: 700, color: '#b45309', background: '#fffbeb',
+                              border: '1px solid #fde68a', padding: '3px 10px', borderRadius: '8px', cursor: 'pointer'
+                            }}
+                          >
+                            Remove Role
                           </button>
                           <button
                             type="button"

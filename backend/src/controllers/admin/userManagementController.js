@@ -741,3 +741,70 @@ exports.deleteUser = async (req, res) => {
     res.status(500).json({ status: 'error', message: 'Failed to delete user' });
   }
 };
+
+// @desc    Remove head/sub-head role and demote back to normal member ('user')
+// @route   PATCH /api/v1/admin/users/:id/remove-head-role
+// @access  Admin
+exports.removeHeadRole = async (req, res) => {
+  try {
+    const target = await User.findById(req.params.id);
+    if (!target) {
+      return res.status(404).json({ status: 'fail', message: 'User not found' });
+    }
+    if (target.role === 'admin' || target.role === 'admin_sub_head') {
+      return res.status(400).json({ status: 'fail', message: 'Admin accounts cannot be demoted from here.' });
+    }
+
+    const HEAD_ACCOUNT_TYPES = ['community_head', 'head', 'local_head', 'community_sub_head', 'local_sub_head', 'leadership'];
+    const isHeadRole = target.role === 'head' || target.role === 'sub_head' || HEAD_ACCOUNT_TYPES.includes(target.accountType);
+    if (!isHeadRole) {
+      return res.status(400).json({ status: 'fail', message: 'This user is already a regular member.' });
+    }
+
+    const Community = require('../../models/Community');
+    const cacheService = require('../../utils/cacheService');
+
+    await Community.updateMany(
+      { headId: target._id },
+      { $set: { headId: null } }
+    );
+
+    // Clear parentHeadId on any sub-heads that reported to this head
+    await User.updateMany(
+      { parentHeadId: target._id },
+      { $set: { parentHeadId: null } }
+    );
+
+    const updated = await User.findByIdAndUpdate(
+      target._id,
+      {
+        $set: {
+          role: 'user',
+          assignedCommunityIds: [],
+        },
+        $unset: {
+          accountType: '',
+          subHeadType: '',
+          parentHeadId: '',
+          designation: '',
+          headPermissions: '',
+        },
+        $inc: { sessionVersion: 1 },
+      },
+      { new: true }
+    )
+      .select('-password -plainPassword -deviceTokens')
+      .populate('communityId', 'name _id headId city cityIds');
+
+    cacheService.del(`auth_user_${target._id}`);
+
+    res.status(200).json({
+      status: 'success',
+      message: 'Head role removed. User is now a regular member.',
+      data: formatUser(updated),
+    });
+  } catch (error) {
+    console.error('Remove Head Role Error:', error);
+    res.status(500).json({ status: 'error', message: 'Failed to remove head role' });
+  }
+};

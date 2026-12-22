@@ -93,11 +93,14 @@ exports.setMemberLocation = async (req, res) => {
       return fail(409, `There is already a location called ${place.name} in ${canonicalState(place.state)}. Add the state to this name, for example "${place.name} (${canonicalState(clean(body.state, 100)) || 'other state'})".`);
     }
 
+    let targetCityId = null;
+
     if (place) {
       updates.city = place.name;
       const state = canonicalState(place.state) || canonicalState(clean(body.state, 100));
       if (state) updates.state = state; // unknown: keep what the member has
       updates.district = place.district || clean(body.district, 100);
+      targetCityId = place.cityId || place._id || null;
     } else if (body.location) {
       return fail(400, `${clean(body.location, 60)} is not a location here any more. Reload the page and try again.`);
     } else {
@@ -112,8 +115,17 @@ exports.setMemberLocation = async (req, res) => {
           const active = await City.exists({ _id: city._id, isActive: true });
           if (!active) return fail(409, `${city.name} is disabled in Admin → Cities. Enable it there first.`);
         } else {
-          city = await City.create({ name: typedCity, state, district, country: 'India', isActive: true, createdBy: req.user._id });
+          city = await City.create({
+            name: typedCity,
+            state,
+            district,
+            country: 'India',
+            isActive: true,
+            createdBy: req.user._id,
+            ...(updates.pincode ? { code: updates.pincode } : {})
+          });
         }
+        targetCityId = city._id;
         updates.city = city.name.trim(); // same spelling as the location, or they wouldn't match
         const target = await Community.findById(community._id); // a full document, so it can be saved
         locationAdded = await attachCityAsLocation(target, subName, city._id);
@@ -121,6 +133,13 @@ exports.setMemberLocation = async (req, res) => {
     }
 
     await User.updateOne({ _id: member._id }, { $set: updates });
+    if (updates.pincode && targetCityId) {
+      // Auto-fill the City's code (pincode) only when it has none yet (never overwrite an existing city code)
+      await City.updateOne(
+        { _id: targetCityId, $or: [{ code: { $exists: false } }, { code: null }, { code: '' }] },
+        { $set: { code: updates.pincode } }
+      );
+    }
     cacheService.del(`auth_user_${member._id}`);
     console.log(`[setMemberLocation] ${member._id} → "${updates.city}" by ${req.user?._id}`);
 
