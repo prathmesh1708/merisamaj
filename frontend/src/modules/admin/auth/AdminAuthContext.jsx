@@ -72,35 +72,83 @@ export const AdminAuthProvider = ({ children }) => {
     }
   }, []);
 
+  const persistAdminSession = (user, accessToken) => {
+    const isAdminRole = user.role === 'admin' || user.role === 'admin_sub_head' || (user.role === 'sub_head' && user.subHeadType === 'admin');
+    if (!isAdminRole) {
+      throw new Error('Access denied. You do not have Admin permissions.');
+    }
+
+    safeSetItem(STORAGE_KEYS.USER, JSON.stringify(user));
+    safeSetItem(STORAGE_KEYS.TOKEN, accessToken);
+    safeSetItem(STORAGE_KEYS.SESSION, '1');
+
+    setAdminAuth({
+      adminUser: user,
+      isAuthenticated: true,
+      isInitialized: true,
+    });
+
+    return { success: true, user };
+  };
+
   const adminLogin = async (identifier, password) => {
     const API_URL = getApiUrl();
 
     try {
-      const response = await axios.post(`${API_URL}/auth/login`, {
+      const response = await axios.post(`${API_URL}/auth/admin/login`, {
         identifier: identifier.trim(),
         password: password
       }, { withCredentials: true });
 
-      const { user, accessToken } = response.data;
-
-      // Verify the user actually has Admin or Admin Sub-Head role
-      const isAdminRole = user.role === 'admin' || user.role === 'admin_sub_head' || (user.role === 'sub_head' && user.subHeadType === 'admin');
-      if (!isAdminRole) {
-        throw new Error('Access denied. You do not have Admin permissions.');
+      // Step 2 required: OTP was sent to the admin's saved phone number
+      if (response.data?.requiresOtp) {
+        return {
+          requiresOtp: true,
+          otpToken: response.data.otpToken,
+          maskedPhone: response.data.maskedPhone,
+          message: response.data.message,
+          devOtp: response.data.devOtp
+        };
       }
 
-      safeSetItem(STORAGE_KEYS.USER, JSON.stringify(user));
-      safeSetItem(STORAGE_KEYS.TOKEN, accessToken);
-      safeSetItem(STORAGE_KEYS.SESSION, '1');
+      const { user, accessToken } = response.data;
+      return persistAdminSession(user, accessToken);
+    } catch (err) {
+      if (err.response && err.response.data && err.response.data.message) {
+        throw new Error(err.response.data.message);
+      }
+      throw err;
+    }
+  };
 
-      setAdminAuth({
-        adminUser: user,
-        isAuthenticated: true,
-        isInitialized: true,
-      });
+  const verifyAdminLoginOtp = async (otpToken, otp) => {
+    const API_URL = getApiUrl();
 
-      return { success: true, user };
+    try {
+      const response = await axios.post(`${API_URL}/auth/admin/login/verify-otp`, {
+        otpToken,
+        otp: String(otp || '').trim()
+      }, { withCredentials: true });
 
+      const { user, accessToken } = response.data;
+      return persistAdminSession(user, accessToken);
+    } catch (err) {
+      if (err.response && err.response.data && err.response.data.message) {
+        throw new Error(err.response.data.message);
+      }
+      throw err;
+    }
+  };
+
+  const resendAdminLoginOtp = async (otpToken) => {
+    const API_URL = getApiUrl();
+
+    try {
+      const response = await axios.post(`${API_URL}/auth/admin/login/resend-otp`, {
+        otpToken
+      }, { withCredentials: true });
+
+      return response.data;
     } catch (err) {
       if (err.response && err.response.data && err.response.data.message) {
         throw new Error(err.response.data.message);
@@ -140,7 +188,15 @@ export const AdminAuthProvider = ({ children }) => {
   };
 
   return (
-    <AdminAuthContext.Provider value={{ adminAuth, setAdminAuth, adminLogin, adminLogout, updateAdminUser }}>
+    <AdminAuthContext.Provider value={{
+      adminAuth,
+      setAdminAuth,
+      adminLogin,
+      verifyAdminLoginOtp,
+      resendAdminLoginOtp,
+      adminLogout,
+      updateAdminUser
+    }}>
       {children}
     </AdminAuthContext.Provider>
   );

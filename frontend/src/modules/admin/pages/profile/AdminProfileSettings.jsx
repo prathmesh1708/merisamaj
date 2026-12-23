@@ -50,18 +50,44 @@ const AdminProfileSettings = () => {
   const isSubHead = adminUser?.role === 'admin_sub_head' || (adminUser?.role === 'sub_head' && adminUser?.subHeadType === 'admin');
 
   const [formData, setFormData] = useState({
-    name: '', phone: '', email: '', bio: '', designation: '', avatar: ''
+    name: '', phone: '', otpPhone: '', email: '', bio: '', designation: '', avatar: ''
   });
   const [avatarFile, setAvatarFile] = useState(null);
   const [saving, setSaving] = useState(false);
   const [loading, setLoading] = useState(true);
   const [toast, setToast] = useState(null);
 
-  // Login email / password (each asks for the current password)
+  // Login email / phone / password (each asks for the current password)
   const [emailForm, setEmailForm] = useState({ newEmail: '', currentPassword: '' });
+  const [phoneForm, setPhoneForm] = useState({ phone: '', currentPassword: '' });
   const [pwForm, setPwForm] = useState({ currentPassword: '', newPassword: '', confirm: '' });
   const [emailSaving, setEmailSaving] = useState(false);
+  const [phoneSaving, setPhoneSaving] = useState(false);
   const [pwSaving, setPwSaving] = useState(false);
+
+  const handleChangePhone = async () => {
+    const digits = String(phoneForm.phone || '').replace(/\D/g, '').slice(-10);
+    if (!/^[6-9]\d{9}$/.test(digits)) {
+      setToast({ message: 'Enter a valid 10-digit mobile number.', type: 'error' });
+      return;
+    }
+    setPhoneSaving(true);
+    try {
+      const res = await axiosPrivate.put('/auth/admin/phone', {
+        phone: digits,
+        currentPassword: phoneForm.currentPassword
+      });
+      const otpPhone = res.data?.otpPhone || res.data?.phone || digits;
+      setFormData(prev => ({ ...prev, otpPhone }));
+      updateAdminUser({ ...(adminUser || {}), otpPhone });
+      setPhoneForm({ phone: '', currentPassword: '' });
+      setToast({ message: res.data?.message || 'OTP phone number updated.', type: 'success' });
+    } catch (err) {
+      setToast({ message: err.response?.data?.message || 'Could not update phone number.', type: 'error' });
+    } finally {
+      setPhoneSaving(false);
+    }
+  };
 
   const handleChangeEmail = async () => {
     setEmailSaving(true);
@@ -108,6 +134,7 @@ const AdminProfileSettings = () => {
           setFormData({
             name: user.name || adminUser?.name || '',
             phone: user.phone || adminUser?.phone || '',
+            otpPhone: user.otpPhone || adminUser?.otpPhone || '',
             email: user.email || adminUser?.email || '',
             bio: user.bio || adminUser?.bio || '',
             designation: user.designation || (isSubHead ? 'Admin Sub-Head' : 'Master Admin'),
@@ -119,6 +146,7 @@ const AdminProfileSettings = () => {
           setFormData({
             name: adminUser.name || '',
             phone: adminUser.phone || '',
+            otpPhone: adminUser.otpPhone || '',
             email: adminUser.email || '',
             bio: adminUser.bio || '',
             designation: adminUser.designation || (isSubHead ? 'Admin Sub-Head' : 'Master Admin'),
@@ -261,8 +289,8 @@ const AdminProfileSettings = () => {
             <FormField label="Full Name" icon={User}>
               <input type="text" value={formData.name} onChange={e => handleChange('name', e.target.value)} className={inputClass} placeholder="Your full name" />
             </FormField>
-            <FormField label="Phone Number" icon={Phone} hint="Phone cannot be changed">
-              <input type="text" value={formData.phone} readOnly className={`${inputClass} bg-gray-100 text-gray-500 cursor-not-allowed`} />
+            <FormField label="Phone Number" icon={Phone} hint="Set login OTP number in “Login OTP Phone Number” below">
+              <input type="text" value={formData.phone} readOnly className={`${inputClass} bg-gray-100 text-gray-500 cursor-not-allowed`} placeholder="No phone set" />
             </FormField>
             <FormField label="Email" icon={Mail} hint="Change it in “Login Email” below">
               <input type="email" value={formData.email} readOnly className={`${inputClass} bg-gray-100 text-gray-500 cursor-not-allowed`} placeholder="No email set" />
@@ -282,6 +310,46 @@ const AdminProfileSettings = () => {
             />
             <p className="text-right text-[11px] text-gray-400 mt-0.5">{formData.bio?.length || 0}/300</p>
           </FormField>
+        </div>
+
+        {/* Login Phone Number (OTP) */}
+        <div className="bg-white p-6 rounded-2xl border border-gray-100 shadow-sm space-y-4">
+          <h3 className="text-sm font-bold text-gray-800 border-b border-gray-100 pb-2 mb-2">Login OTP Phone Number</h3>
+          <p className="text-xs text-gray-500 font-medium">
+            Current: <span className="font-bold text-gray-700">{formData.otpPhone ? `+91 ${formData.otpPhone}` : 'not set'}</span>.
+            {' '}An OTP will be sent to this number every time you log in to the Admin Panel. (Can be the same as your personal mobile number.)
+          </p>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <FormField label="Mobile Number" icon={Phone} hint="10-digit Indian mobile number">
+              <input
+                type="tel"
+                inputMode="numeric"
+                maxLength={10}
+                value={phoneForm.phone}
+                onChange={e => setPhoneForm(p => ({ ...p, phone: e.target.value.replace(/\D/g, '').slice(0, 10) }))}
+                className={inputClass}
+                placeholder="9876543210"
+                autoComplete="off"
+              />
+            </FormField>
+            <FormField label="Current Password" icon={Shield}>
+              <input
+                type="password"
+                value={phoneForm.currentPassword}
+                onChange={e => setPhoneForm(p => ({ ...p, currentPassword: e.target.value }))}
+                className={inputClass}
+                placeholder="To confirm it's you"
+                autoComplete="current-password"
+              />
+            </FormField>
+          </div>
+          <button
+            onClick={handleChangePhone}
+            disabled={phoneSaving || phoneForm.phone.length !== 10 || !phoneForm.currentPassword}
+            className="px-5 py-2.5 rounded-xl bg-brand-primary text-white text-sm font-bold disabled:opacity-50 transition-all"
+          >
+            {phoneSaving ? 'Updating...' : formData.otpPhone ? 'Update OTP Phone Number' : 'Save OTP Phone Number'}
+          </button>
         </div>
 
         {/* Login Email */}

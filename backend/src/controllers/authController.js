@@ -49,7 +49,7 @@ const generateTokens = (user) => {
 const sessionEnded = (decoded, user) => (decoded?.sv || 0) !== (user?.sessionVersion || 0);
 
 const COMMUNITY_MODULE_KEYS = [
-  'matrimonialEnabled', 'aadharVerificationEnabled', 'donationEnabled', 'invitationEnabled', 'eventEnabled', 'directoryEnabled',
+  'matrimonialEnabled', 'aadharVerificationEnabled', 'faceVerificationEnabled', 'donationEnabled', 'invitationEnabled', 'eventEnabled', 'directoryEnabled',
   'dharmashalaEnabled', 'obituaryEnabled', 'socialFeedEnabled', 'fundEnabled', 'votingEnabled',
   'censusEnabled', 'successStoriesEnabled', 'leadershipEnabled', 'familyEnabled', 'referralEnabled',
   'memberDirectoryEnabled', 'chatEnabled',
@@ -154,6 +154,7 @@ const getUserResponsePayload = (user) => {
     designation: user.designation || '',
     department: user.department || '',
     parentHeadId: user.parentHeadId || null,
+    otpPhone: user.otpPhone || '',
     referralCode: user.referralCode || '',
     pointsBalance: user.pointsBalance || 0,
     totalPointsEarned: user.totalPointsEarned || 0
@@ -917,8 +918,18 @@ const updateProfile = async (req, res) => {
         }
       }
 
-      // Verification Flags
-      user.isFaceVerified = req.body.isFaceVerified !== undefined ? req.body.isFaceVerified : user.isFaceVerified;
+      // Verification Flags (only allow setting face verification when enabled for the community)
+      if (req.body.isFaceVerified !== undefined) {
+        if (req.body.isFaceVerified === true || req.body.isFaceVerified === 'true') {
+          const cid = user.communityId?._id || user.communityId;
+          const comm = cid ? await Community.findById(cid).select('settings.faceVerificationEnabled').lean() : null;
+          if (comm?.settings?.faceVerificationEnabled !== false) {
+            user.isFaceVerified = true;
+          }
+        } else {
+          user.isFaceVerified = req.body.isFaceVerified;
+        }
+      }
 
       // Membership / "Pro" fields are NOT editable here — they follow the member's real
       // subscription (bought or granted by the Admin), see services/membershipService.js
@@ -1548,8 +1559,262 @@ const changeEmail = async (req, res) => {
   }
 };
 
+// ─── Admin Phone Number & Login OTP (2FA) ─────────────────────────────────────
+const isAdminRoleUser = (user) =>
+  user?.role === 'admin'
+  || user?.role === 'admin_sub_head'
+  || (user?.role === 'sub_head' && user?.subHeadType === 'admin');
+
+const isValidIndianMobile = (phone10) => phone10.length === 10 && /^[6-9]\d{9}$/.test(phone10);
+
+const maskPhone = (phone10) => (phone10 && phone10.length >= 4 ? `${'X'.repeat(Math.max(0, phone10.length - 4))}${phone10.slice(-4)}` : '');
+
+const signAdminOtpChallenge = (user, phone10) => jwt.sign(
+  {
+    id: user._id.toString(),
+    phone: phone10,
+    purpose: 'admin_login_challenge',
+    sv: user.sessionVersion || 0
+  },
+  config.jwtSecret,
+  { expiresIn: '10m' }
+);
+
+const verifyAdminOtpChallenge = async (otpToken) => {
+  if (!otpToken || typeof otpToken !== 'string') {
+    throw new otpService.OtpError('Login session expired. Please enter your email and password again.', 401);
+  }
+  let decoded;
+  try {
+    decoded = jwt.verify(otpToken, config.jwtSecret);
+  } catch {
+    throw new otpService.OtpError('Login session expired. Please enter your email and password again.', 401);
+  }
+  if (!decoded?.id || decoded.purpose !== 'admin_login_challenge') {
+    throw new otpService.OtpError('Invalid login verification token.', 401);
+  }
+  const user = await User.findById(decoded.id)
+    .populate('communityId', 'name slug isActive settings subCommunities.name subCommunities.settings logoUrl bannerUrl description city')
+    .populate('assignedCommunityIds', 'name slug isActive settings subCommunities.name subCommunities.settings logoUrl bannerUrl description city');
+  if (!user || !isAdminRoleUser(user)) {
+    throw new otpService.OtpError('Access denied. You do not have Admin permissions.', 403);
+  }
+  if (user.accountStatus === 'blocked') {
+    throw new otpService.OtpError('Your account is blocked. Contact Samaj Admin.', 403);
+  }
+  if (user.accountStatus === 'deleted') {
+    throw new otpService.OtpError('Your account has been deleted.', 403);
+  }
+  if ((decoded.sv || 0) !== (user.sessionVersion || 0)) {
+    throw new otpService.OtpError('Your session was invalidated. Please sign in again.', 401);
+  }
+  const phone10 = otpService.normalizePhone(decoded.phone);
+  if (!isValidIndianMobile(phone10) || otpService.normalizePhone(user.otpPhone) !== phone10) {
+    throw new otpService.OtpError('Your admin OTP phone number changed. Please sign in again.', 401);
+  }
+  return { user, phone10 };
+};
+
+const issueAdminLoginSession = async (req, res, user) => {
+  const { accessToken, refreshToken } = generateTokens(user);
+  const cookieOptions = getCookieOptions(1 * 24 * 60 * 60 * 1000);
+  res.cookie('admin_jwt', refreshToken, cookieOptions);
+
+  try {
+    const deviceToken = req.body?.deviceToken || req.headers['user-agent'];
+    if (deviceToken && Array.isArray(user.deviceTokens) && !user.deviceTokens.includes(deviceToken)) {
+      user.deviceTokens.push(deviceToken);
+      user.save().catch(() => {});
+      if (typeof notifySecurityAlert === 'function') {
+        notifySecurityAlert(user._id, 'New login detected on your account.').catch(err => console.warn('[NewDeviceAlertError]', err.message));
+      }
+    }
+  } catch (alertErr) {
+    console.warn('[LoginSecurityAlertWarning]', alertErr.message);
+  }
+
+  if (!user.referralCode) {
+    try {
+      const referralService = require('../services/referralService');
+      user.referralCode = await referralService.generateUniqueReferralCode();
+      await User.findByIdAndUpdate(user._id, { referralCode: user.referralCode });
+    } catch (refErr) {
+      console.warn('[ReferralCodeGenError]', refErr.message);
+    }
+  }
+
+  return res.json({
+    user: getUserResponsePayload(user),
+    accessToken,
+    refreshToken
+  });
+};
+
+// @desc    Update logged-in Admin / Admin Sub-Head OTP phone number (non-unique, used for login OTP)
+// @route   PUT /api/v1/auth/admin/phone
+// @access  Private (admin / admin_sub_head)
+const updateAdminPhone = async (req, res) => {
+  try {
+    if (!isAdminRoleUser(req.user)) {
+      return res.status(403).json({ success: false, message: 'Only Admin accounts can update this phone number.' });
+    }
+    const phone10 = otpService.normalizePhone(req.body?.phone);
+    const { currentPassword } = req.body || {};
+    if (!isValidIndianMobile(phone10)) {
+      return res.status(400).json({ success: false, message: 'Enter a valid 10-digit mobile number.' });
+    }
+    if (!currentPassword) {
+      return res.status(400).json({ success: false, message: 'Enter your current password to update the OTP phone number.' });
+    }
+    const user = await User.findById(req.user._id);
+    if (!user) return res.status(404).json({ success: false, message: 'User not found.' });
+    if (!(await user.matchPassword(currentPassword))) {
+      return res.status(400).json({ success: false, message: 'Incorrect current password.' });
+    }
+    if (otpService.normalizePhone(user.otpPhone) === phone10) {
+      return res.status(400).json({ success: false, message: 'That is already your OTP phone number.' });
+    }
+    user.otpPhone = phone10;
+    await user.save();
+    res.json({
+      success: true,
+      message: 'OTP phone number saved. An OTP will be sent to this number when you log in.',
+      otpPhone: phone10,
+      phone: phone10,
+      user: getUserResponsePayload(user)
+    });
+  } catch (error) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+// @desc    Admin login step 1: verify email/phone + password, then send OTP if phone is set
+// @route   POST /api/v1/auth/admin/login
+// @access  Public
+const adminLoginStep1 = async (req, res) => {
+  try {
+    let { identifier, password } = req.body || {};
+    if (!identifier || !password) {
+      return res.status(400).json({ message: 'Email/Mobile and Password are required.' });
+    }
+
+    identifier = String(identifier).trim();
+    const normalizedPhone = identifier.replace(/\D/g, '');
+    const searchConditions = [
+      { email: identifier.toLowerCase() },
+      { loginId: identifier },
+      { loginId: identifier.toLowerCase() },
+      { phone: identifier }
+    ];
+    if (normalizedPhone && normalizedPhone.length >= 7) {
+      searchConditions.push({ phone: normalizedPhone });
+    }
+
+    const user = await User.findOne({ $or: searchConditions })
+      .populate('communityId', 'name slug isActive settings subCommunities.name subCommunities.settings logoUrl bannerUrl description city')
+      .populate('assignedCommunityIds', 'name slug isActive settings subCommunities.name subCommunities.settings logoUrl bannerUrl description city');
+
+    if (!user) {
+      return res.status(404).json({ message: 'User not found with this identifier.' });
+    }
+    if (user.accountStatus === 'blocked') {
+      return res.status(403).json({ message: 'Your account is blocked. Contact Samaj Admin.' });
+    }
+    if (user.accountStatus === 'deleted') {
+      return res.status(403).json({ message: 'Your account has been deleted.' });
+    }
+    if (!isAdminRoleUser(user)) {
+      return res.status(403).json({ message: 'Access denied. You do not have Admin permissions.' });
+    }
+
+    let isMatch = await user.matchPassword(password);
+    if (!isMatch && typeof password === 'string' && password.trim() && password.trim() !== password) {
+      isMatch = await user.matchPassword(password.trim());
+    }
+    if (!isMatch) {
+      return res.status(401).json({ message: 'Incorrect password. Please try again.' });
+    }
+
+    const phone10 = otpService.normalizePhone(user.otpPhone);
+    // If no valid 10-digit OTP mobile number is saved yet, allow direct login so existing
+    // admins can sign in and configure their OTP phone number inside My Profile.
+    if (!isValidIndianMobile(phone10)) {
+      return issueAdminLoginSession(req, res, user);
+    }
+
+    const { devOtp, smsFailed } = await otpService.requestOtp(phone10, 'admin_login');
+    const otpToken = signAdminOtpChallenge(user, phone10);
+    const maskedPhone = maskPhone(phone10);
+
+    return res.json({
+      requiresOtp: true,
+      otpToken,
+      maskedPhone,
+      message: smsFailed
+        ? `SMS could not be sent (check SMS gateway settings). Development mode — use ${devOtp}`
+        : devOtp
+          ? `OTP sent (development mode — use ${devOtp})`
+          : `OTP sent to +91 ${maskedPhone}`,
+      ...(devOtp ? { devOtp } : {})
+    });
+  } catch (error) {
+    if (error instanceof otpService.OtpError) {
+      return otpErrorResponse(res, error);
+    }
+    console.error('[AdminLoginStep1Error]', error);
+    return res.status(500).json({ message: error.message });
+  }
+};
+
+// @desc    Admin login step 1b: resend OTP using the active otpToken challenge
+// @route   POST /api/v1/auth/admin/login/resend-otp
+// @access  Public
+const adminLoginResendOtp = async (req, res) => {
+  try {
+    const { phone10 } = await verifyAdminOtpChallenge(req.body?.otpToken);
+    const { devOtp, smsFailed } = await otpService.requestOtp(phone10, 'admin_login');
+    const maskedPhone = maskPhone(phone10);
+    return res.json({
+      maskedPhone,
+      message: smsFailed
+        ? `SMS could not be sent (check SMS gateway settings). Development mode — use ${devOtp}`
+        : devOtp
+          ? `OTP sent (development mode — use ${devOtp})`
+          : `New OTP sent to +91 ${maskedPhone}`,
+      ...(devOtp ? { devOtp } : {})
+    });
+  } catch (error) {
+    if (error instanceof otpService.OtpError) {
+      return otpErrorResponse(res, error);
+    }
+    return res.status(500).json({ message: error.message });
+  }
+};
+
+// @desc    Admin login step 2: verify OTP and complete login
+// @route   POST /api/v1/auth/admin/login/verify-otp
+// @access  Public
+const adminLoginVerifyOtp = async (req, res) => {
+  try {
+    const { otpToken, otp } = req.body || {};
+    const { user, phone10 } = await verifyAdminOtpChallenge(otpToken);
+    await otpService.consumeVerifiedOtp(phone10, 'admin_login', otp);
+    return issueAdminLoginSession(req, res, user);
+  } catch (error) {
+    if (error instanceof otpService.OtpError) {
+      return otpErrorResponse(res, error);
+    }
+    console.error('[AdminLoginVerifyOtpError]', error);
+    return res.status(500).json({ message: error.message });
+  }
+};
+
 module.exports = {
   changeEmail,
+  updateAdminPhone,
+  adminLoginStep1,
+  adminLoginResendOtp,
+  adminLoginVerifyOtp,
   registerUser,
   loginUser,
   getMe,

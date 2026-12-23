@@ -13,6 +13,10 @@ const {
   updateProfile,
   changePassword,
   changeEmail,
+  updateAdminPhone,
+  adminLoginStep1,
+  adminLoginResendOtp,
+  adminLoginVerifyOtp,
   sendOtp,
   verifyOtp,
   sendChangePhoneOtp,
@@ -42,6 +46,10 @@ router.post('/register', validateRegister, registerUser);
 // Referral code check on the register screen (user isn't logged in yet)
 router.post('/referral/validate', require('../controllers/member/referralController').validateReferralCode);
 router.post('/login', loginLimiter, validateLogin, loginUser);
+// Admin two-step login (password -> SMS OTP to the phone saved in Admin Profile)
+router.post('/admin/login', loginLimiter, adminLoginStep1);
+router.post('/admin/login/resend-otp', otpLimiter, adminLoginResendOtp);
+router.post('/admin/login/verify-otp', loginLimiter, adminLoginVerifyOtp);
 router.post('/logout', logoutUser);
 router.post('/logout/admin', logoutAdmin);
 router.post('/logout/head', logoutHead);
@@ -71,6 +79,7 @@ router.delete('/fcm-token', protect, notifCtrl.unregisterPushToken);
 // Logged-in user changes their own password / login e-mail (current password required)
 router.put('/change-password', protect, changePassword);
 router.put('/change-email', protect, changeEmail);
+router.put('/admin/phone', protect, updateAdminPhone);
 router.put('/update-profile', protect, upload.uploadProfileMedia, validateUpdateProfile, updateProfile);
 
 module.exports = router;

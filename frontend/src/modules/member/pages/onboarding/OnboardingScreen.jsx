@@ -334,7 +334,7 @@ const AadhaarLogo = () => {
   );
 };
 
-const VerificationStep = ({ isFaceVerified, setIsFaceVerified, isAadharVerified, setIsAadharVerified, setToastMessage, auth, setAuth, focusVerification, onVerificationComplete, aadharEnabled = true }) => {
+const VerificationStep = ({ isFaceVerified, setIsFaceVerified, isAadharVerified, setIsAadharVerified, setToastMessage, auth, setAuth, focusVerification, onVerificationComplete, aadharEnabled = true, faceEnabled = true }) => {
   // Aadhaar states
   // idle | input | otp | success | failed. Opened from Home's "Aadhaar Verification"
   // card, it starts straight at the Aadhaar number form (no extra "Verify" tap).
@@ -490,7 +490,7 @@ const VerificationStep = ({ isFaceVerified, setIsFaceVerified, isAadharVerified,
       </div>
 
       {/* ── Face Verification Card ───────────────────────────────────────── */}
-      {(!focusVerification || focusVerification === 'face') && <div className="bg-white rounded-3xl border border-purple-100/50 shadow-[0_4px_20px_rgb(0,0,0,0.03)] overflow-hidden">
+      {faceEnabled && (!focusVerification || focusVerification === 'face') && <div className="bg-white rounded-3xl border border-purple-100/50 shadow-[0_4px_20px_rgb(0,0,0,0.03)] overflow-hidden">
         {/* Card Header */}
         <div className="p-4 flex items-center justify-between">
           <div className="flex items-center gap-3">
@@ -2413,6 +2413,7 @@ const OnboardingScreen = () => {
               focusVerification={focusVerification}
               onVerificationComplete={handleDirectVerificationComplete}
               aadharEnabled={auth.user?.communityModuleSettings?.aadharVerificationEnabled !== false}
+              faceEnabled={auth.user?.communityModuleSettings?.faceVerificationEnabled !== false}
             />
           )}
 

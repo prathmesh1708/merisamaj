@@ -66,6 +66,7 @@ const userSchema = new mongoose.Schema({
   pincodeAddress: { type: String },
   detailedAddress: { type: String },
   alternatePhone: { type: String },
+  otpPhone: { type: String, default: '' }, // Non-unique mobile number used for Admin Login OTP
   alternateEmail: { type: String },
   
   // Profile Privacy Configuration

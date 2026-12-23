@@ -1129,6 +1129,9 @@ const ModuleSettingsPanel = ({ community, onClose, onUpdated }) => {
   const [aadharVerificationEnabled, setAadharVerificationEnabled] = useState(
     community.settings?.aadharVerificationEnabled !== false
   );
+  const [faceVerificationEnabled, setFaceVerificationEnabled] = useState(
+    community.settings?.faceVerificationEnabled !== false
+  );
   const [loading, setLoading] = useState(false);
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState('');
@@ -1142,7 +1145,11 @@ const ModuleSettingsPanel = ({ community, onClose, onUpdated }) => {
   const handleSave = async () => {
     setLoading(true);
     try {
-      await updateCommunitySettings(community._id, { ...settings, aadharVerificationEnabled });
+      await updateCommunitySettings(community._id, {
+        ...settings,
+        aadharVerificationEnabled,
+        faceVerificationEnabled,
+      });
       setSaved(true);
       setError('');
       await onUpdated();
@@ -1191,21 +1198,38 @@ const ModuleSettingsPanel = ({ community, onClose, onUpdated }) => {
             <p className="community-settings-subtitle" style={{ marginBottom: 10 }}>
               Identity verification for members of this community.
             </p>
-            <button
-              type="button"
-              className={`community-module-toggle ${aadharVerificationEnabled ? 'active' : 'inactive'}`}
-              onClick={() => { setAadharVerificationEnabled(value => !value); setSaved(false); setError(''); }}
-              aria-pressed={aadharVerificationEnabled}
-              disabled={loading}
-            >
-              <span className="community-module-icon">🪪</span>
-              <span className="community-module-label">
-                Aadhaar Verification {aadharVerificationEnabled ? 'Enabled' : 'Disabled'}
-              </span>
-              <div className={`community-toggle-switch ${aadharVerificationEnabled ? 'on' : 'off'}`}>
-                <div className="community-toggle-knob" />
-              </div>
-            </button>
+            <div className="community-module-grid">
+              <button
+                type="button"
+                className={`community-module-toggle ${aadharVerificationEnabled ? 'active' : 'inactive'}`}
+                onClick={() => { setAadharVerificationEnabled(value => !value); setSaved(false); setError(''); }}
+                aria-pressed={aadharVerificationEnabled}
+                disabled={loading}
+              >
+                <span className="community-module-icon">🪪</span>
+                <span className="community-module-label">
+                  Aadhaar Verification {aadharVerificationEnabled ? 'Enabled' : 'Disabled'}
+                </span>
+                <div className={`community-toggle-switch ${aadharVerificationEnabled ? 'on' : 'off'}`}>
+                  <div className="community-toggle-knob" />
+                </div>
+              </button>
+              <button
+                type="button"
+                className={`community-module-toggle ${faceVerificationEnabled ? 'active' : 'inactive'}`}
+                onClick={() => { setFaceVerificationEnabled(value => !value); setSaved(false); setError(''); }}
+                aria-pressed={faceVerificationEnabled}
+                disabled={loading}
+              >
+                <span className="community-module-icon">🤳</span>
+                <span className="community-module-label">
+                  Face Verification {faceVerificationEnabled ? 'Enabled' : 'Disabled'}
+                </span>
+                <div className={`community-toggle-switch ${faceVerificationEnabled ? 'on' : 'off'}`}>
+                  <div className="community-toggle-knob" />
+                </div>
+              </button>
+            </div>
           </div>
         </div>
         <div className="community-modal-actions">
