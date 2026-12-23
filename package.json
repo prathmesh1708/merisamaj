@@ -12,5 +12,8 @@
     "build:frontend": "npm run build --prefix frontend",
     "build:backend": "npm install --prefix backend",
     "deploy": "bash deploy.sh"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.1"
   }
 }
