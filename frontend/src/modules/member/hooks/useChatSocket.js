@@ -87,6 +87,14 @@ export const getSocket = (userId) => {
   onlineUsersCache = [];
   socketInstance.on('chat:online_users', (users) => { onlineUsersCache = Array.isArray(users) ? users.map(String) : []; });
   socketInstance.on('connect', () => socketInstance.emit('chat:get_online_users'));
+  // Acknowledge delivery whenever a message from someone else arrives on this device
+  socketInstance.on('chat:new_message', (msg) => {
+    const senderId = (msg?.senderId?._id || msg?.senderId?.id || msg?.senderId)?.toString();
+    const convId = (msg?.conversationId?._id || msg?.conversationId)?.toString();
+    if (convId && senderId && senderId !== targetUserId) {
+      socketInstance.emit('chat:mark_delivered', { conversationId: convId });
+    }
+  });
 
   socketInstance.on('connect_error', (err) => {
     console.warn('[ChatSocket] Connection error to', backendUrl, ':', err?.message || err);

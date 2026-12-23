@@ -15,7 +15,7 @@ const Message = require('../../models/Message');
 const { findOrCreateConversation, getUserConversations } = require('../../services/conversationService');
 const { createMessage, getMessages, markMessagesSeen, markConversationSeen, deleteMessageForMe, deleteMessageForEveryone, editMessage: editMessageService, clearConversationMessages } = require('../../services/messageService');
 const { notifyNewMessage, pushChatMessage, chatMessagePreview } = require('../../services/notificationService');
-const { isOnline } = require('../../services/chatSocketService');
+const { isUserOnline } = require('../../services/chatSocketService');
 const { getIO } = require('../../services/socketRegistry');
 
 const getSocketIO = (req) => req?.app?.get('io') || getIO();
@@ -276,7 +276,11 @@ exports.sendMessage = async (req, res) => {
     const otherParticipants = conv.participants.filter(p => p.toString() !== userId.toString());
 
     // Recipient's app is connected right now → delivered immediately (double grey tick)
-    const onlineRecipients = otherParticipants.filter(p => isOnline(p.toString()));
+    const onlineChecks = await Promise.all(
+      otherParticipants.map(async (p) => ((await isUserOnline(io, p.toString())) ? p : null))
+    );
+    const onlineRecipients = onlineChecks.filter(Boolean);
+    const onlineRecipientIds = new Set(onlineRecipients.map(p => p.toString()));
     if (onlineRecipients.length) {
       await Message.updateOne({ _id: populatedMsg._id }, { $addToSet: { deliveredTo: { $each: onlineRecipients } } });
       onlineRecipients.forEach(p => {
@@ -294,7 +298,7 @@ exports.sendMessage = async (req, res) => {
     // Offline → bell notification + push; online → push only (their phone may be in a pocket)
     const preview = chatMessagePreview(msgType, message);
     for (const pid of otherParticipants) {
-      if (isOnline(pid.toString())) {
+      if (onlineRecipientIds.has(pid.toString())) {
         pushChatMessage({ userId: pid, senderName: req.user.name, preview, conversationId, module: chatModule });
       } else {
         notifyNewMessage(pid, req.user.name, conversationId, chatModule, preview);

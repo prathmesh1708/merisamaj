@@ -35,6 +35,22 @@ const isOnline = (userId) => {
   return !!(sockets && sockets.size > 0);
 };
 
+// Cluster/Redis-safe online check: checks across all Socket.IO processes when an
+// adapter (e.g. Redis) is active, falling back to the local in-memory map.
+const isUserOnline = async (io, userId) => {
+  if (!userId) return false;
+  const uid = userId.toString();
+  if (io && typeof io.in === 'function') {
+    try {
+      const sockets = await io.in(`user:${uid}`).fetchSockets();
+      return sockets.length > 0;
+    } catch (err) {
+      console.warn('[ChatSocket] fetchSockets fallback to local onlineUsers:', err.message);
+    }
+  }
+  return isOnline(uid);
+};
+
 const addOnlineUser = (userId, socketId) => {
   const existing = onlineUsers.get(userId.toString()) || new Set();
   existing.add(socketId);
@@ -229,9 +245,13 @@ const chatSocketService = (io) => {
 
         // Recipients whose app is connected right now have it → delivered (grey double
         // tick) straight away. Must be saved before broadcasting so the sender sees it.
-        const onlineRecipients = conversation.participants.filter(
-          p => p.toString() !== userId.toString() && isOnline(p.toString())
+        const onlineChecks = await Promise.all(
+          conversation.participants.map(async (p) => (
+            p.toString() !== userId.toString() && (await isUserOnline(io, p.toString())) ? p : null
+          ))
         );
+        const onlineRecipients = onlineChecks.filter(Boolean);
+        const onlineRecipientIds = new Set(onlineRecipients.map(p => p.toString()));
         if (onlineRecipients.length) {
           await Message.updateOne({ _id: populatedMsg._id }, { $addToSet: { deliveredTo: { $each: onlineRecipients } } });
           onlineRecipients.forEach(p => {
@@ -252,7 +272,7 @@ const chatSocketService = (io) => {
           // Always emit chat:new_message to user personal room so unread counts & toast alerts update live
           io.to(`user:${pid}`).emit('chat:new_message', populatedMsg);
 
-          if (isOnline(pid)) {
+          if (onlineRecipientIds.has(pid)) {
             // Online (already marked delivered above) → push in case the app is in the background
             pushChatMessage({ userId: pid, senderName, preview, groupName: group?.name, groupId: group?._id, conversationId, module: chatModule });
           } else if (group) {
@@ -288,6 +308,25 @@ const chatSocketService = (io) => {
         userId,
         conversationId
       });
+    });
+
+    // ── Delivery Receipt (explicit ACK from recipient client) ───────────────
+    socket.on('chat:mark_delivered', async ({ conversationId }) => {
+      try {
+        if (!conversationId) return;
+        const isParticipant = await Conversation.exists({
+          _id: conversationId,
+          participants: userId,
+          isDeleted: false
+        });
+        if (!isParticipant) return;
+        const result = await markMessagesDelivered(conversationId, userId);
+        if (result?.modifiedCount > 0) {
+          await emitDelivered([conversationId], userId);
+        }
+      } catch (err) {
+        console.warn('[ChatSocket] mark_delivered failed:', err.message);
+      }
     });
 
     // ── Read Receipts ─────────────────────────────────────────────────────────
@@ -342,4 +381,4 @@ const chatSocketService = (io) => {
   });
 };
 
-module.exports = { chatSocketService, onlineUsers, isOnline };
+module.exports = { chatSocketService, onlineUsers, isOnline, isUserOnline };
