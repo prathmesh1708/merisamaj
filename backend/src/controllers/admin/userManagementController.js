@@ -604,6 +604,7 @@ exports.suspendUser = async (req, res) => {
           suspendedBy: req.user._id,
           suspendedAt: new Date(),
         },
+        $inc: { sessionVersion: 1 },
       },
       { new: true }
     ).select('-password -plainPassword').populate('communityId', 'name _id');
@@ -611,6 +612,9 @@ exports.suspendUser = async (req, res) => {
     if (!user) {
       return res.status(404).json({ status: 'fail', message: 'User not found' });
     }
+
+    const cacheService = require('../../utils/cacheService');
+    cacheService.del(`auth_user_${user._id}`);
 
     res.status(200).json({ status: 'success', data: formatUser(user), message: 'User suspended successfully' });
   } catch (error) {
@@ -635,6 +639,7 @@ exports.blockUser = async (req, res) => {
           blockedBy: req.user._id,
           blockedAt: new Date(),
         },
+        $inc: { sessionVersion: 1 },
       },
       { new: true }
     ).select('-password -plainPassword').populate('communityId', 'name _id');
@@ -642,6 +647,9 @@ exports.blockUser = async (req, res) => {
     if (!user) {
       return res.status(404).json({ status: 'fail', message: 'User not found' });
     }
+
+    const cacheService = require('../../utils/cacheService');
+    cacheService.del(`auth_user_${user._id}`);
 
     // ── Notification: notify blocked user ────────────────────────────────────────
     try {
@@ -676,16 +684,14 @@ exports.activateUser = async (req, res) => {
     const user = await User.findByIdAndUpdate(
       req.params.id,
       {
-        $set: {
-          accountStatus: 'active',
-          $unset: {
-            suspensionReason: '',
-            blockReason: '',
-            suspendedBy: '',
-            suspendedAt: '',
-            blockedBy: '',
-            blockedAt: '',
-          },
+        $set: { accountStatus: 'active' },
+        $unset: {
+          suspensionReason: '',
+          blockReason: '',
+          suspendedBy: '',
+          suspendedAt: '',
+          blockedBy: '',
+          blockedAt: '',
         },
       },
       { new: true }
@@ -694,6 +700,9 @@ exports.activateUser = async (req, res) => {
     if (!user) {
       return res.status(404).json({ status: 'fail', message: 'User not found' });
     }
+
+    const cacheService = require('../../utils/cacheService');
+    cacheService.del(`auth_user_${user._id}`);
 
     // ── Notification: notify activated user ───────────────────────────────────────
     try {
@@ -720,22 +729,22 @@ exports.activateUser = async (req, res) => {
   }
 };
 
-// @desc    Soft-delete user
+// @desc    Permanently delete user and all associated data
 // @route   DELETE /api/v1/admin/users/:id
 // @access  Admin
 exports.deleteUser = async (req, res) => {
   try {
-    const user = await User.findByIdAndUpdate(
-      req.params.id,
-      { $set: { accountStatus: 'deleted' } },
-      { new: true }
-    );
+    const { permanentlyDeleteUser } = require('../../services/userDeletionService');
+    const result = await permanentlyDeleteUser(req.params.id);
 
-    if (!user) {
+    if (!result.found) {
       return res.status(404).json({ status: 'fail', message: 'User not found' });
     }
+    if (result.forbidden) {
+      return res.status(400).json({ status: 'fail', message: result.message });
+    }
 
-    res.status(200).json({ status: 'success', message: 'User deleted successfully' });
+    res.status(200).json({ status: 'success', message: 'User and all associated data permanently deleted' });
   } catch (error) {
     console.error('Delete User Error:', error);
     res.status(500).json({ status: 'error', message: 'Failed to delete user' });

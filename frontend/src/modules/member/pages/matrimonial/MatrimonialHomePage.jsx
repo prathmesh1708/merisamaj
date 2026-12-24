@@ -1074,6 +1074,24 @@ const MatrimonialHomePage = () => {
                     Divorced / Separated? Reopen my profile
                   </button>
                 </div>
+              ) : !dashboardLoading && (!myProfile || myProfile.status !== 'active' || !(myProfile.photos || []).some(p => !p.isDeleted) || (myProfile.profileCompletion?.percentage ?? 0) < 50) ? (
+                <div className="flex flex-col items-center justify-center py-12 text-center px-4 bg-white rounded-3xl border border-rose-100 shadow-sm">
+                  <Lock size={38} className="text-rose-400 mb-3" />
+                  <h3 className="text-[16px] font-black text-slate-800 mb-2">
+                    {!myProfile ? 'Create Your Matrimonial Profile' : 'Your Profile Is Not Live Yet'}
+                  </h3>
+                  <p className="text-[12.5px] text-slate-500 font-semibold max-w-[270px] leading-relaxed">
+                    {!myProfile
+                      ? 'Create your matrimonial profile and make it live before viewing other members.'
+                      : 'Complete your profile (including a photo) and make it active to view other members.'}
+                  </p>
+                  <button
+                    onClick={() => (myProfile ? nav.push({ tab: 'my-profile', screen: 'edit-profile' }) : navigate('/member/matrimonial/setup'))}
+                    className="mt-5 px-6 py-2.5 bg-rose-500 text-white rounded-xl text-[13px] font-bold shadow-sm active:scale-95"
+                  >
+                    {!myProfile ? 'Create Profile' : 'Complete / Activate Profile'}
+                  </button>
+                </div>
               ) : (
               <>
               {!isCurrentlySubscribed && hasPaidPlans && (
