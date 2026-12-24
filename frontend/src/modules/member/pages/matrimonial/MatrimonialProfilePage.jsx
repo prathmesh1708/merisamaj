@@ -141,6 +141,16 @@ const MatrimonialProfilePage = () => {
           <Crown size={16} /> View Plans
         </button>
       )}
+      {errorCode === 'PROFILE_REQUIRED' && (
+        <button onClick={() => navigate('/member/matrimonial/setup')} className="px-6 py-2.5 bg-rose-500 text-white rounded-xl text-sm font-bold">
+          Create Matrimonial Profile
+        </button>
+      )}
+      {errorCode === 'PROFILE_NOT_LIVE' && (
+        <button onClick={() => navigate('/member/matrimonial')} className="px-6 py-2.5 bg-rose-500 text-white rounded-xl text-sm font-bold">
+          Complete / Activate Profile
+        </button>
+      )}
       <button onClick={() => navigate(-1)} className="px-6 py-2.5 bg-rose-500 text-white rounded-xl text-sm font-bold">
         Go Back
       </button>

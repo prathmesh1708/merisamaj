@@ -112,6 +112,7 @@ const MatrimonialSearchPage = () => {
   const [interestsSent, setInterestsSent] = useState(new Set());
   const [showFilters, setShowFilters] = useState(false);
   const [toast, setToast]           = useState('');
+  const [profileGate, setProfileGate] = useState(null);
 
   const [filters, setFilters] = useState({
     gender:        'female',
@@ -175,7 +176,14 @@ const MatrimonialSearchPage = () => {
       }
       setTotal(totalCount);
       setHasMore(currentPage < totalPages);
+      setProfileGate(null);
     } catch (err) {
+      const code = err.response?.data?.code;
+      if (code === 'PROFILE_REQUIRED' || code === 'PROFILE_NOT_LIVE') {
+        setProfileGate({ code, message: err.response.data.message });
+        setProfiles([]);
+        setHasMore(false);
+      }
       console.error('Search failed:', err.response?.data?.message);
     } finally {
       setLoading(false);
@@ -400,7 +408,23 @@ const MatrimonialSearchPage = () => {
 
       {/* Results Grid */}
       <div className="flex-1 px-4 pt-4">
-        {profiles.length === 0 && !loading ? (
+        {profileGate ? (
+          <div className="flex flex-col items-center justify-center py-20 text-center px-6">
+            <Lock size={36} className="text-rose-300 mb-3" />
+            <h3 className="text-[15px] font-extrabold text-slate-800 mb-1">
+              {profileGate.code === 'PROFILE_REQUIRED' ? 'Create Your Profile First' : 'Profile Not Live Yet'}
+            </h3>
+            <p className="text-[12.5px] text-slate-500 font-semibold max-w-[260px] leading-relaxed">
+              {profileGate.message}
+            </p>
+            <button
+              onClick={() => navigate(profileGate.code === 'PROFILE_REQUIRED' ? '/member/matrimonial/setup' : '/member/matrimonial')}
+              className="mt-4 px-6 py-2.5 bg-rose-500 text-white rounded-xl text-[12.5px] font-bold active:scale-95"
+            >
+              {profileGate.code === 'PROFILE_REQUIRED' ? 'Create Profile' : 'Complete / Activate Profile'}
+            </button>
+          </div>
+        ) : profiles.length === 0 && !loading ? (
           <div className="flex flex-col items-center justify-center py-20 text-center">
             <Search size={36} className="text-slate-300 mb-3" />
             <h3 className="text-[14px] font-extrabold text-slate-800 mb-1">No profiles found</h3>

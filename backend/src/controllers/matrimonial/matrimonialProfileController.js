@@ -203,6 +203,38 @@ exports.getMyProfile = async (req, res) => {
   }
 };
 
+// Returns { ok: true } when the viewer has a live matrimonial profile, or { ok: false, code, message }.
+const checkLiveViewerProfile = async (viewerId) => {
+  const viewerProfile = await MatrimonialProfile.findOne({ userId: viewerId, isDeleted: false })
+    .select('status isClosed profileCompletion photos')
+    .lean();
+  if (!viewerProfile) {
+    return {
+      ok: false,
+      code: 'PROFILE_REQUIRED',
+      message: 'Create your matrimonial profile and make it live before viewing other profiles.'
+    };
+  }
+  if (viewerProfile.isClosed || viewerProfile.status === 'married') {
+    return {
+      ok: false,
+      code: 'PROFILE_NOT_LIVE',
+      message: 'Your matrimonial profile is closed. Reopen it to view other profiles.'
+    };
+  }
+  const completionRequired = await getMinCompletion();
+  const hasPhoto = Array.isArray(viewerProfile.photos) && viewerProfile.photos.some(p => !p.isDeleted);
+  const pct = viewerProfile.profileCompletion?.percentage ?? 0;
+  if (viewerProfile.status !== 'active' || pct < completionRequired || !hasPhoto) {
+    return {
+      ok: false,
+      code: 'PROFILE_NOT_LIVE',
+      message: 'Your matrimonial profile is not live yet. Complete your profile (including a photo) and activate it to view other profiles.'
+    };
+  }
+  return { ok: true };
+};
+
 // ─── Get User Profile (Privacy-aware) ────────────────────────────────────────
 exports.getUserProfile = async (req, res) => {
   try {
@@ -220,6 +252,14 @@ exports.getUserProfile = async (req, res) => {
     }
 
     const profileOwnerUserId = profile.userId._id || profile.userId;
+
+    // Viewers must have a live matrimonial profile to view someone else's profile
+    if (!profileOwnerUserId.equals(viewerId)) {
+      const liveCheck = await checkLiveViewerProfile(viewerId);
+      if (!liveCheck.ok) {
+        return res.status(403).json({ status: 'error', code: liveCheck.code, message: liveCheck.message });
+      }
+    }
 
     // If profile is married, restrict viewing to the owner or their confirmed partner
     if (profile.status === 'married' && !profileOwnerUserId.equals(viewerId)) {
@@ -466,6 +506,10 @@ exports.getUserProfile = async (req, res) => {
 // ─── Search Profiles ──────────────────────────────────────────────────────────
 exports.searchProfiles = async (req, res) => {
   try {
+    const liveCheck = await checkLiveViewerProfile(req.user._id);
+    if (!liveCheck.ok) {
+      return res.status(403).json({ status: 'error', code: liveCheck.code, message: liveCheck.message });
+    }
     // Advanced filters are a plan feature: without it, only the basic filters apply.
     if (req.userFeatures && !req.userFeatures.advancedFilters) {
       ['heightMin', 'heightMax', 'gotra', 'profession', 'education', 'occupation', 'diet', 'annualIncome', 'verifiedOnly', 'aadhaarOnly', 'withPhoto']

@@ -153,6 +153,13 @@ const getRecommendations = async (userId, myProfile, subscription, filters = {},
   const completionRequired = parseInt(process.env.MATRIMONIAL_MIN_COMPLETION) ||
     (settings?.profileCompletionRequired ?? 50);
 
+  // Viewer must have a live matrimonial profile to browse matchmaking recommendations
+  const viewerHasPhoto = Array.isArray(myProfile?.photos) && myProfile.photos.some(p => !p.isDeleted);
+  const viewerPct = myProfile?.profileCompletion?.percentage ?? 0;
+  if (!myProfile || myProfile.status !== 'active' || myProfile.isClosed || viewerPct < completionRequired || !viewerHasPhoto) {
+    return { recommendedMatches: [], newMembers: [], recentlyActive: [], premiumMembers: [], nearYou: [] };
+  }
+
   // Consolidate block list cleanly
   const excludeUsers = blocks.map(b =>
     b.userId.toString() === userId.toString() ? b.blockedUserId : b.userId
@@ -173,8 +180,8 @@ const getRecommendations = async (userId, myProfile, subscription, filters = {},
     isClosed: { $ne: true }, // Exclude married/closed profiles
     isDeleted: false,
     'profileCompletion.percentage': { $gte: completionRequired },
-    // A profile only goes live once it has at least one photo
-    'photos.0': { $exists: true }
+    // A profile only goes live once it has at least one non-deleted photo
+    photos: { $elemMatch: { isDeleted: { $ne: true } } }
   };
 
   // Community scope by the members' real accounts (not the typed profile text):
