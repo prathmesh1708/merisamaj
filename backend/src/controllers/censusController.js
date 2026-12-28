@@ -68,6 +68,17 @@ const isJointFamily = (user) => {
  * Returns Map<userId, { isHead, familyCode, members[] }> where members are shaped like
  * legacy familyMembers entries plus `isLinked`.
  */
+// Relatives typed on the profile before Family Trees existed. An entry with a recordId is
+// only a copy of a FamilyMember record: if the user's family no longer has that record
+// (deleted or never approved), the leftover copy must not be counted.
+const legacyRoster = (user) => (
+  Array.isArray(user?.familyMembers) ? user.familyMembers.filter(fm => !fm.recordId) : []
+);
+
+// Who the census counts. Platform admin accounts run the app; they (and the relatives
+// on their account) are not members of the Samaj.
+const censusPeople = () => ({ accountStatus: { $ne: 'deleted' }, role: { $ne: 'admin' } });
+
 const buildFamilyContext = async (users) => {
   const ctx = new Map();
   const familyIds = [...new Set(users.filter(u => u.familyId).map(u => u.familyId.toString()))];
@@ -134,7 +145,7 @@ exports.getCensusSummary = async (req, res) => {
       return res.status(200).json(cached);
     }
 
-    const filter = applyScopeFilter(scopeReq, { accountStatus: { $ne: 'deleted' } }, { includeUnassignedCity: selectedCity.toLowerCase() === 'indore' });
+    const filter = applyScopeFilter(scopeReq, censusPeople(), { includeUnassignedCity: selectedCity.toLowerCase() === 'indore' });
     if (selectedSubCommunity) {
       const escapedSubCommunity = selectedSubCommunity.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
       filter.subCommunity = new RegExp(`^${escapedSubCommunity}$`, 'i');
@@ -203,7 +214,7 @@ exports.getCensusSummary = async (req, res) => {
       const famCtx = familyContext.get(u._id.toString());
       // Non-head members of a Family are covered by their head's family unit
       if (famCtx && !famCtx.isHead) return;
-      const famMembers = famCtx ? famCtx.members : (Array.isArray(u.familyMembers) ? u.familyMembers : []);
+      const famMembers = famCtx ? famCtx.members : legacyRoster(u);
       // Linked relatives are registered users, already counted above as primary members
       const countableFamilyMembers = famMembers.filter(fm => !fm.isLinked).length;
       totalEmbeddedMembers += countableFamilyMembers;
@@ -309,7 +320,7 @@ exports.getCensusSummary = async (req, res) => {
     // member can switch to another one.
     if (selectedCity) {
       const reqAllCities = { ...req, query: { ...req.query, city: memberView ? 'all' : undefined } };
-      const allFilter = applyScopeFilter(reqAllCities, { accountStatus: { $ne: 'deleted' } });
+      const allFilter = applyScopeFilter(reqAllCities, censusPeople());
       if (selectedSubCommunity) {
         const escapedSubCommunity = selectedSubCommunity.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
         allFilter.subCommunity = new RegExp(`^${escapedSubCommunity}$`, 'i');
@@ -324,7 +335,7 @@ exports.getCensusSummary = async (req, res) => {
         const familyCtx = cityFamilyContext.get(cityUser._id.toString());
         const familyRecords = familyCtx
           ? (familyCtx.isHead ? familyCtx.members : [])
-          : (Array.isArray(cityUser.familyMembers) ? cityUser.familyMembers : []);
+          : legacyRoster(cityUser);
         countsByCity[cityName] = (countsByCity[cityName] || 0) + 1 + familyRecords.filter(member => !member.isLinked).length;
       });
       citiesBreakdown = Object.entries(countsByCity)
@@ -402,7 +413,7 @@ exports.getCensusMembers = async (req, res) => {
     // status: all | active (registered) | inactive (approved family-added members without an account)
     const status = (req.query.status || 'all').toLowerCase();
 
-    const baseFilter = { accountStatus: { $ne: 'deleted' } };
+    const baseFilter = censusPeople();
     if (gender && gender !== 'all') {
       baseFilter.gender = { $in: gender.toLowerCase() === 'male' ? ['Male', 'male', 'M', 'm'] : ['Female', 'female', 'F', 'f'] };
     }
@@ -437,7 +448,7 @@ exports.getCensusMembers = async (req, res) => {
       .lean();
     const memberFamilyContext = await buildFamilyContext(users);
 
-    const familyScopeFilter = applyScopeFilter(req, { accountStatus: { $ne: 'deleted' } }, {
+    const familyScopeFilter = applyScopeFilter(req, censusPeople(), {
       includeUnassignedCity: String(city || '').toLowerCase() === 'indore'
     });
     if (selectedSubCommunity) {
@@ -472,8 +483,8 @@ exports.getCensusMembers = async (req, res) => {
 
       // Keep the legacy embedded family roster visible until it is migrated to
       // approved FamilyMember records. Family-backed users are listed below.
-      if (!memberFamilyContext.has(u._id.toString()) && Array.isArray(u.familyMembers)) {
-        u.familyMembers.forEach((fm, index) => {
+      if (!memberFamilyContext.has(u._id.toString())) {
+        legacyRoster(u).forEach((fm, index) => {
           const age = computeAge(fm.dob, fm.age);
           const memberGender = fm.gender || '';
           const memberCity = u.city || 'Indore';

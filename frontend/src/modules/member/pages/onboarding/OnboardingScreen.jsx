@@ -69,9 +69,9 @@ const OTHER_COMMUNITY = { label: 'Other', value: 'other', subCommunities: [] };
 // Value of the "Other (not in this list)" sub-community choice
 const SUB_COMMUNITY_OTHER = '__other_sub__';
 // The onboarding steps shown to members: 1 Mobile verified, 2 Community,
-// 3 Personal information, 8 Verification (optional). Other step numbers in this file
-// are no longer used.
-const ONBOARDING_STEPS = [1, 2, 3, 8];
+// 3 Personal information. Step 8 (Verification) is removed from onboarding
+// (only reachable directly via ?verification=aadhaar|face from settings).
+const ONBOARDING_STEPS = [1, 2, 3];
 
 // Value of the "Other (type your city)" choice in the city list
 const CITY_OTHER = '__other_city__';
@@ -1214,9 +1214,8 @@ const OnboardingScreen = () => {
     }
   }, [pincode]);
 
-  // 4 steps: Mobile verified → Community → Personal information → Verification (optional).
-  // Finishing step 8 saves the profile and opens Home (step 11 "Congratulations" is no
-  // longer part of the flow).
+  // 3 steps: Mobile verified → Community → Personal information.
+  // Finishing step 3 saves the profile and opens Home.
   const ONBOARDING_FLOW = ONBOARDING_STEPS;
 
   const calculateCompletion = () => {
@@ -1225,10 +1224,9 @@ const OnboardingScreen = () => {
     let pct = 0;
     pct += 25; // Step 1: Mobile verification
     const isCommValid = selectedCommunity && (selectedCommunity !== 'other' || customCommunity.trim().length > 0);
-    if (isCommValid && selectedCity) pct += 25; // Step 2: Community & City
-    if (name && gender) pct += 30; // Step 3: Personal Information
-    if (isAadharVerified || isFaceVerified) pct += 20; // Step 8: Verification
-    return Math.min(pct, 95);
+    if (isCommValid && selectedCity) pct += 35; // Step 2: Community & City
+    if (name && gender) pct += 40; // Step 3: Personal Information
+    return Math.min(pct, 100);
   };
 
   const handleAddFamilyMember = () => {
@@ -1312,6 +1310,7 @@ const OnboardingScreen = () => {
       }
     }
     if (stepNum === 3) {
+      if (!avatar && !auth.user?.avatar) errors.avatar = 'Profile photo is required.';
       const nameResult = validateName(name);
       if (!nameResult.valid) errors.name = nameResult.error;
       if (!gender) errors.gender = 'Please select your gender.';
@@ -1417,7 +1416,7 @@ const OnboardingScreen = () => {
       console.warn('Local storage persistence warning:', e);
     }
 
-    // 2. Try async backend API update in background
+    // 2. Save to the server
     try {
       const formData = new FormData();
       formData.append('name', completeUserObj.name);
@@ -1461,6 +1460,13 @@ const OnboardingScreen = () => {
       }
     } catch (apiErr) {
       console.warn('Backend API update warning (proceeding cleanly with local saved state):', apiErr);
+      // The photo is required: don't finish registration if it never reached the server
+      if (avatarFile) {
+        setStepErrors(prev => ({ ...prev, avatar: 'Photo upload failed. Please try again.' }));
+        setToastMessage(apiErr.response?.data?.message || 'Your photo could not be uploaded. Please try again.');
+        setTimeout(() => setToastMessage(''), 4000);
+        return;
+      }
     }
 
     // Clear any home-card resume target before updating auth state. The auth
@@ -1951,7 +1957,7 @@ const OnboardingScreen = () => {
                     <div className="w-7 h-7 bg-[#F3E8FF] rounded-full flex items-center justify-center text-[#7C3AED] shrink-0">
                       <Camera size={13} strokeWidth={2.5} />
                     </div>
-                    <h3 className="text-sm sm:text-base font-black text-slate-800 leading-tight">Upload Profile Photo</h3>
+                    <h3 className="text-sm sm:text-base font-black text-slate-800 leading-tight">Upload Profile Photo <span className="text-red-500">*</span></h3>
                   </div>
                   <p className="text-[11px] text-slate-500 font-medium leading-snug mb-2.5">
                     A clear profile photo helps the admin approve your profile quickly.
@@ -2625,7 +2631,7 @@ const OnboardingScreen = () => {
                   return;
                 }
 
-                // Step 3 -> Validate -> Next directly jumps to Step 8 (Verification)
+                // Step 3 -> Validate -> Save profile & finish onboarding
                 if (onboardingStepNum === 3) {
                   const isValid = validateStep(3);
                   if (!isValid) {
@@ -2634,7 +2640,7 @@ const OnboardingScreen = () => {
                     return;
                   }
                   setSlideDir('right');
-                  setStep('onboarding-8');
+                  await handleSaveProfile();
                   return;
                 }
 

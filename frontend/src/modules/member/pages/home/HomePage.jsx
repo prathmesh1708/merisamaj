@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import { authService } from '../../../../core/auth/authService';
 import { useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { useDraggableScroll } from '../../../../hooks/useDraggableScroll';
@@ -133,6 +134,27 @@ const getFeatureModuleKey = (action) => {
 };
 
 const VerificationPrompt = ({ user, navigate }) => {
+  const { setAuth } = useAuth();
+
+  // The admin can switch a verification off while the app is open or in the background,
+  // so re-read the community's settings each time Home is shown again.
+  useEffect(() => {
+    const refresh = () => {
+      if (document.visibilityState !== 'visible') return;
+      authService.getMe()
+        .then(res => {
+          const communityModuleSettings = res?.user?.communityModuleSettings;
+          if (communityModuleSettings) {
+            setAuth(prev => (prev.user ? { ...prev, user: { ...prev.user, communityModuleSettings } } : prev));
+          }
+        })
+        .catch(() => {});
+    };
+    refresh();
+    document.addEventListener('visibilitychange', refresh);
+    return () => document.removeEventListener('visibilitychange', refresh);
+  }, [setAuth]);
+
   const pendingChecks = [
     user?.communityModuleSettings?.aadharVerificationEnabled !== false && !user?.isAadharVerified && { title: 'Aadhaar Verification', description: 'Verify your identity with UIDAI', badge: 'UIDAI Enabled', Icon: Fingerprint, kind: 'aadhaar' },
     user?.communityModuleSettings?.faceVerificationEnabled !== false && !user?.isFaceVerified && { title: 'Face Verification', description: 'Verify your identity using live face capture', badge: 'AI Powered & Secure', Icon: ScanFace, kind: 'face' },

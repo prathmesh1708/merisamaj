@@ -2119,7 +2119,7 @@ The account is removed and can no longer log in. This cannot be undone from here
   };
 
   const activeLocationsCount = stats.activeLocationsCount || locations.filter(l => l.isActive).length;
-  const totalCommunityHeadsCount = stats.totalCommunityHeadsCount || (community?.headId ? 1 : 0);
+  const totalCommunityHeadsCount = stats.totalCommunityHeadsCount || 0;
   const totalLocalCommunityHeadsCount = stats.totalLocalCommunityHeadsCount || 0;
   const totalLocalSubCommunityHeadsCount = stats.totalLocalSubCommunityHeadsCount || 0;
   const totalUsersCount = stats.totalUsersCount || 0;
@@ -3777,35 +3777,19 @@ const SubCommunityLocationView = ({
   const totalSubCommunityHeadsCount = comm.subLocalHeadsCount ?? 0;
   const totalUsersCount = comm.totalUsersCount ?? comm.memberCount ?? 0;
 
-  // Combine real subCommunities from backend, community.subCommunities, or presets
+  // Only the sub-communities that really exist: from the backend details, or the
+  // community record while those load. A community without any shows the empty state.
   const displaySubCommunities = React.useMemo(() => {
     if (data.subCommunities && data.subCommunities.length > 0) {
       return data.subCommunities;
     }
-    if (comm.subCommunities && comm.subCommunities.length > 0) {
-      return comm.subCommunities.map(s => ({
-        _id: s._id || s.id || Math.random().toString(),
-        name: typeof s === 'string' ? s : s.name,
-        isActive: typeof s === 'object' ? s.isActive !== false : true,
-        memberCount: s.memberCount || 0,
-      }));
-    }
-    const presets = getSuggestedSubCommunities(comm.name);
-    if (presets && presets.length > 0) {
-      return presets.slice(0, 4).map((name, i) => ({
-        _id: `preset-${i}`,
-        name,
-        isActive: true,
-        memberCount: i === 0 ? 0 : i === 1 ? 210 : i === 2 ? 98 : 76,
-      }));
-    }
-    return [
-      { _id: 'sample-1', name: 'Rathore', isActive: true, memberCount: 0 },
-      { _id: 'sample-2', name: 'Chauhan', isActive: true, memberCount: 210 },
-      { _id: 'sample-3', name: 'Sisodiya', isActive: true, memberCount: 98 },
-      { _id: 'sample-4', name: 'Parmar', isActive: true, memberCount: 76 }
-    ];
-  }, [data.subCommunities, comm.subCommunities, comm.name]);
+    return (comm.subCommunities || []).map(s => ({
+      _id: s._id || s.id || s.name || s,
+      name: typeof s === 'string' ? s : s.name,
+      isActive: typeof s === 'object' ? s.isActive !== false : true,
+      memberCount: s.memberCount || 0,
+    }));
+  }, [data.subCommunities, comm.subCommunities]);
 
   // Render default/preset groups for visual representation if dynamic groups not stored yet
   const getSubGroups = (sub) => {

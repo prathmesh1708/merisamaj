@@ -17,6 +17,12 @@
  *   SMS_DLT_ENTITY_ID=...                     (optional — DLT principal entity id, smsgatewayhub)
  *   SMS_ROUTE=1                               (optional — route id, smsgatewayhub)
  *
+ * Shared OTP SMS service: when both of these are set, OTPs are handed to that service
+ * (which holds this project's SMS key and template) and the settings above are not used
+ * for OTPs. Remove them to send directly again.
+ *   SMS_GATEWAY_URL=https://api-new.quickspicy.in/sms
+ *   SMS_GATEWAY_KEY=...
+ *
  * The text sent must match the registered DLT template character-for-character,
  * otherwise operators reject the message.
  */
@@ -27,9 +33,31 @@ class SmsError extends Error {}
 const provider = () => (process.env.SMS_PROVIDER || 'smsindiahub').toLowerCase();
 const apiKey = () => process.env.SMS_API_KEY || process.env.SMS_GATEWAY_HUB_API_KEY || '';
 
-const isSmsEnabled = () => String(process.env.SMS_ENABLED || '').toLowerCase() === 'true'
+const smsGatewayOn = () => Boolean(process.env.SMS_GATEWAY_URL && process.env.SMS_GATEWAY_KEY);
+
+const isSmsEnabled = () => smsGatewayOn() || (
+  String(process.env.SMS_ENABLED || '').toLowerCase() === 'true'
   && !!apiKey()
-  && !!process.env.SMS_SENDER_ID;
+  && !!process.env.SMS_SENDER_ID
+);
+
+// Never retried: after a timeout the text may still arrive, and a retry would send two.
+const sendViaSmsGateway = async (phone, otp) => {
+  let response;
+  try {
+    response = await fetch(`${process.env.SMS_GATEWAY_URL}/v1/send-otp`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${process.env.SMS_GATEWAY_KEY}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ phone: String(phone), otp: String(otp), type: 'login' }),
+      signal: AbortSignal.timeout(25000)
+    });
+  } catch (err) {
+    throw new SmsError(`SMS service unreachable: ${err.message}`);
+  }
+  const answer = await response.json().catch(() => ({}));
+  if (response.status !== 200 || answer.success !== true) throw new SmsError(answer.message || `SMS service HTTP ${response.status}`);
+  return answer;
+};
 
 const httpGet = (url, timeoutMs = 15000) => new Promise((resolve, reject) => {
   const req = https.get(url, (res) => {
@@ -103,6 +131,7 @@ const sendSms = async (phone10, text, dltTemplateId) => {
 };
 
 const sendOtpSms = (phone10, code) => {
+  if (smsGatewayOn()) return sendViaSmsGateway(phone10, code);
   const template = process.env.SMS_OTP_TEMPLATE;
   if (!template || !template.includes('##var##')) {
     throw new SmsError('SMS_OTP_TEMPLATE is missing or has no ##var## placeholder.');

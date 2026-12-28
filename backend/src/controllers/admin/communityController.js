@@ -1407,12 +1407,6 @@ exports.getSubCommunityLocationBreakdown = async (req, res) => {
     
     const effectiveUsers = membersOfSub(allUsers, decodedSubName);
 
-    // Community Heads
-    const communityHeads = allUsers.filter(u => 
-      u.role === 'head' || 
-      (community.headId && String(community.headId._id || community.headId) === String(u._id))
-    );
-
     // Local leaders belong to exactly one sub-community. Old accounts saved before the
     // sub-community was recorded have none — they used to appear inside EVERY
     // sub-community's groups (e.g. the same Ujjain Local Head in each Mali sub-community).
@@ -1437,6 +1431,13 @@ exports.getSubCommunityLocationBreakdown = async (req, res) => {
           headPermissions: u.headPermissions || {}
         }))
       : [];
+
+    // Community Heads of this sub-community, plus heads of the whole community (no
+    // sub-community). With one sub-community (or none) every head belongs here.
+    const separateHeads = (community.subCommunities?.length || 0) > 1;
+    const communityHeads = allUsers.filter(u =>
+      u.role === 'head' && (!separateHeads || !subOf(u) || inThisSub(u))
+    );
 
     // Real Local Heads created in this community
     const localHeads = allUsers.filter(u => inThisSub(u) && (
@@ -1579,7 +1580,7 @@ exports.getSubCommunityLocationBreakdown = async (req, res) => {
     });
 
     const activeLocationsCount = locations.filter(l => l.isActive).length;
-    const totalCommunityHeadsCount = Math.max(communityHeads.length, community.headId ? 1 : 0);
+    const totalCommunityHeadsCount = communityHeads.length;
     const totalLocalCommunityHeadsCount = localHeads.length;
     const totalLocalSubCommunityHeadsCount = localSubHeads.length;
     const totalUsersCount = effectiveUsers.length;

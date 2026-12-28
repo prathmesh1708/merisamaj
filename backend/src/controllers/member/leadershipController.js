@@ -148,37 +148,24 @@ exports.getCommunityLeadership = async (req, res) => {
       : (req.user?.city ? req.user.city.trim() : '');
 
     // A community can have a head per sub-community (e.g. Mali → one head for each
-    // sub-community). On Home a member sees only the heads of THEIR sub-community,
-    // plus heads with no sub-community (they serve the whole community). Before this,
-    // every sub-community's head showed up in every member's Core Members.
+    // sub-community). A member sees only the heads of THEIR sub-community, plus heads
+    // with no sub-community (they serve the whole community). A sub-community with no
+    // head shows none: another sub-community's head is never shown in their place.
+    // With one sub-community (or none) there is nothing to separate.
+    const Community = require('../../models/Community');
+    const comm = await Community.findById(targetCommunityId).select('subCommunities.name').lean().catch(() => null);
+    const separateHeads = (comm?.subCommunities?.length || 0) > 1;
     const memberSubKey = String(req.user?.subCommunity || '').trim().toLowerCase();
     const servesMember = (head) => {
       const headSubKey = String(head.subCommunity || '').trim().toLowerCase();
-      return !headSubKey || (!!memberSubKey && headSubKey === memberSubKey);
+      return !separateHeads || !headSubKey || headSubKey === memberSubKey;
     };
+    const forMember = (groups) => groups.filter(g => servesMember(g.head));
 
     // 1. Community Heads represent the community across ALL locations (city is not
     //    checked), limited to the member's own sub-community as above.
     const visibleCommunityHeadGroups = communityHeadGroups.filter(g => g.head.groupVisibleOnHome !== false);
-    // Nobody heads this member's sub-community yet: show the community's main head
-    // (Community.headId) rather than every sub-community's head, or an empty list.
-    let mainHeadIdCache;
-    const mainHeadId = async () => {
-      if (mainHeadIdCache === undefined) {
-        const Community = require('../../models/Community');
-        const comm = await Community.findById(targetCommunityId).select('headId').lean().catch(() => null);
-        mainHeadIdCache = comm?.headId ? String(comm.headId) : null;
-      }
-      return mainHeadIdCache;
-    };
-    const forMember = async (groups) => {
-      const own = groups.filter(g => servesMember(g.head));
-      if (own.length || !groups.length) return own;
-      const id = await mainHeadId();
-      const main = id && groups.find(g => String(g.head._id) === id);
-      return main ? [main] : [];
-    };
-    let homeVisibleCommunityGroups = await forMember(visibleCommunityHeadGroups);
+    let homeVisibleCommunityGroups = forMember(visibleCommunityHeadGroups);
     homeVisibleCommunityGroups = homeVisibleCommunityGroups.map(g => ({ ...g, scope: 'community_head' }));
 
     // 2. Local Heads represent a specific location — only visible on Home if the
@@ -206,7 +193,7 @@ exports.getCommunityLeadership = async (req, res) => {
     // member sees their own sub-community's Community Head and Local Heads, not every
     // sub-community's (Mali members were seeing raao/Rathore, Aadiwashi/gore, …). The
     // Show-on-Home toggle still doesn't apply here, and every city is still listed.
-    const directoryCommunityGroups = await forMember(communityHeadGroups);
+    const directoryCommunityGroups = forMember(communityHeadGroups);
     const directoryLocalGroups = localHeadGroups.filter(g => localServesMember(g.head));
     const directoryCities = Array.from(new Set(directoryLocalGroups.map(g => g.head.city).filter(Boolean)));
 

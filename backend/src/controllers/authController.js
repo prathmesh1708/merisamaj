@@ -934,8 +934,9 @@ const updateProfile = async (req, res) => {
       // Membership / "Pro" fields are NOT editable here — they follow the member's real
       // subscription (bought or granted by the Admin), see services/membershipService.js
 
-      // Last onboarding step saved: registration complete (steps 2 and 3 must be filled)
-      if ((req.body.onboardingCompleted === true || req.body.onboardingCompleted === 'true') && hasStepDetails(user)) {
+      // Last onboarding step saved: registration complete (steps 2 and 3 must be filled,
+      // including the profile photo)
+      if ((req.body.onboardingCompleted === true || req.body.onboardingCompleted === 'true') && hasStepDetails(user) && user.avatar) {
         user.onboardingCompleted = true;
       }
 

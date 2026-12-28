@@ -534,7 +534,7 @@ Module access was not saved: ${moduleErr.response?.data?.message || moduleErr.me
   const subAvatarLetter = (subName || 'R').charAt(0).toUpperCase();
 
   const activeLocationsCount = stats.activeLocationsCount || locations.filter(l => l.isActive).length;
-  const totalCommunityHeadsCount = stats.totalCommunityHeadsCount || 1;
+  const totalCommunityHeadsCount = stats.totalCommunityHeadsCount || 0;
   const totalLocalCommunityHeadsCount = stats.totalLocalCommunityHeadsCount || allLocalHeads.length;
   const totalLocalSubCommunityHeadsCount = stats.totalLocalSubCommunityHeadsCount || allSubHeads.length;
   const totalUsersCount = stats.totalUsersCount || 0;
