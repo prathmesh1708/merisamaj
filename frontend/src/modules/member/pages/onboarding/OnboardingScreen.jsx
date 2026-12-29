@@ -1692,16 +1692,16 @@ const OnboardingScreen = () => {
 
               {/* Don't want to register this number? Leave and log in to an existing account */}
               <div className="pt-4 border-t border-slate-200/70">
-                <p className="text-[12px] text-slate-500 font-semibold mb-2">Already have an account?</p>
                 <button
                   type="button"
                   disabled={leavingToLogin}
                   onClick={handleGoToLogin}
-                  className="w-full py-3 rounded-2xl border-2 border-[#7C3AED] text-[#7C3AED] bg-white text-sm font-extrabold flex items-center justify-center gap-2 hover:bg-purple-50 transition-colors press-scale disabled:opacity-60"
+                  className="px-4 py-1.5 rounded-xl border border-[#7C3AED] text-[#7C3AED] bg-white text-[12.5px] font-extrabold inline-flex items-center justify-center gap-1.5 hover:bg-purple-50 transition-colors press-scale disabled:opacity-60"
                 >
-                  <LogIn size={17} strokeWidth={2.5} />
+                  <LogIn size={14} strokeWidth={2.5} />
                   {leavingToLogin ? 'Opening login...' : 'Login'}
                 </button>
+                <p className="text-[12px] text-slate-500 font-semibold mt-2">Already have an account?</p>
               </div>
             </div>
           )}

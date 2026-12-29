@@ -25,6 +25,10 @@ const computeAge = (dob, staticAge) => {
   return 30; // sensible default fallback
 };
 
+// One spelling per city, so "khargone" and "Khargone " are counted together
+const tidyCity = (city) => String(city || '').trim().replace(/\s+/g, ' ').toLowerCase()
+  .replace(/(^|[\s(\-/])([a-z])/g, (m, gap, letter) => gap + letter.toUpperCase());
+
 const isFemaleGender = (gender) => ['female', 'f'].includes(String(gender || '').trim().toLowerCase());
 const normalizeGender = (gender) => {
   const normalized = String(gender || '').trim().toLowerCase();
@@ -171,7 +175,7 @@ exports.getCensusSummary = async (req, res) => {
 
     users.forEach(u => {
       const uAge = computeAge(u.dob, u.age);
-      const uCity = u.city || 'Indore';
+      const uCity = tidyCity(u.city) || 'Indore';
       cityMap[uCity] = (cityMap[uCity] || 0) + 1;
 
       const rawStatus = u.maritalStatus ? u.maritalStatus.trim() : '';
@@ -331,7 +335,7 @@ exports.getCensusSummary = async (req, res) => {
       const cityFamilyContext = await buildFamilyContext(cityUsers);
       const countsByCity = {};
       cityUsers.forEach(cityUser => {
-        const cityName = cityUser.city || 'Indore';
+        const cityName = tidyCity(cityUser.city) || 'Indore';
         const familyCtx = cityFamilyContext.get(cityUser._id.toString());
         const familyRecords = familyCtx
           ? (familyCtx.isHead ? familyCtx.members : [])
@@ -470,7 +474,7 @@ exports.getCensusMembers = async (req, res) => {
         fatherName: `${u.name}'s Family`,
         gender: normalizeGender(u.gender) || 'Male',
         age: uAge,
-        city: u.city || 'Indore',
+        city: tidyCity(u.city) || 'Indore',
         phone: u.phone || '',
         maritalStatus: u.maritalStatus || 'Married',
         subCommunity: u.subCommunity || '',
@@ -487,9 +491,9 @@ exports.getCensusMembers = async (req, res) => {
         legacyRoster(u).forEach((fm, index) => {
           const age = computeAge(fm.dob, fm.age);
           const memberGender = fm.gender || '';
-          const memberCity = u.city || 'Indore';
+          const memberCity = tidyCity(u.city) || 'Indore';
           if (gender && gender !== 'all' && normalizeGender(memberGender).toLowerCase() !== String(gender).toLowerCase()) return;
-          if (city && city !== 'all' && memberCity !== city) return;
+          if (city && city !== 'all' && memberCity !== tidyCity(city)) return;
           if (maritalStatus && maritalStatus !== 'all' && fm.maritalStatus !== maritalStatus) return;
           if (searchRegex && !searchRegex.test(`${fm.name || ''} ${fm.phone || fm.mobile || ''} ${memberCity}`)) return;
           members.push({
@@ -544,7 +548,7 @@ exports.getCensusMembers = async (req, res) => {
           fatherName: familyHead?.name ? `${familyHead.name}'s Family` : (r.addedBy?.name ? `${r.addedBy.name}'s Family` : 'Family Member'),
           gender: normalizeGender(r.gender),
           age: computeAge(r.dob, r.age),
-          city: familyHead?.city || r.city || 'Indore',
+          city: tidyCity(familyHead?.city || r.city) || 'Indore',
           phone: r.phone || '',
           maritalStatus: r.maritalStatus || '',
           subCommunity: familyHead?.subCommunity || '',

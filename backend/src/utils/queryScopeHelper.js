@@ -22,6 +22,11 @@ const mongoose = require('mongoose');
  */
 const adminRoles = ['admin', 'super_admin', 'master_admin', 'master', 'head_admin', 'admin_sub_head'];
 
+// Matches a saved city whatever its capitals or stray spaces ("khargone", "Khargone ")
+const cityPattern = (city) => new RegExp(
+  `^\\s*${String(city).trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+')}\\s*$`, 'i'
+);
+
 const applyScopeFilter = (req, baseFilter = {}, options = {}) => {
   const filter = { ...baseFilter };
   const user = req?.user;
@@ -37,7 +42,8 @@ const applyScopeFilter = (req, baseFilter = {}, options = {}) => {
       filter.communityId = new mongoose.Types.ObjectId(req.query.communityId);
     }
     if (req?.query?.city && req.query.city !== 'all' && req.query.city !== 'All') {
-      filter[cityField] = req.query.city.trim();
+      // (id fields such as cityId are matched as they are)
+      filter[cityField] = cityField === 'city' ? cityPattern(req.query.city) : req.query.city.trim();
     }
     return filter;
   }
@@ -123,7 +129,7 @@ const applyScopeFilter = (req, baseFilter = {}, options = {}) => {
   // where a city-name filter would match nothing; the caller handles city itself.
   if (activeCity && !options.skipCityScope && typeof activeCity === 'string' && activeCity !== 'all' && activeCity !== 'All') {
     if (options.includeUnassignedCity) {
-      const cityRegex = new RegExp(`^${activeCity.trim()}$`, 'i');
+      const cityRegex = cityPattern(activeCity);
       const unassignedCondition = [
         { [cityField]: cityRegex },
         { [cityField]: 'All Locations' },
@@ -146,7 +152,7 @@ const applyScopeFilter = (req, baseFilter = {}, options = {}) => {
         filter.$or = unassignedCondition;
       }
     } else {
-      filter[cityField] = new RegExp(`^${activeCity.trim()}$`, 'i');
+      filter[cityField] = cityPattern(activeCity);
     }
   }
 

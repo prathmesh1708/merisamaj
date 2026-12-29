@@ -318,9 +318,12 @@ export const CensusPage = () => {
   }, [location.state]);
 
   // City the summary is shown for: the member's own city by default, '' = all cities.
+  // Spelled the way the server lists cities, so the same city isn't offered twice
+  const tidyCity = (city) => String(city || '').trim().replace(/\s+/g, ' ').toLowerCase()
+    .replace(/(^|[\s(\-/])([a-z])/g, (m, gap, letter) => gap + letter.toUpperCase());
   const [summaryCity, setSummaryCity] = useState(null);
   useEffect(() => {
-    if (summaryCity === null && currentUser) setSummaryCity(currentUser.city || '');
+    if (summaryCity === null && currentUser) setSummaryCity(tidyCity(currentUser.city));
   }, [currentUser, summaryCity]);
 
   const fetchLiveCensusData = async () => {
@@ -751,7 +754,7 @@ export const CensusPage = () => {
                     const c = citiesBreakdown.find(x => x.name === name);
                     return (
                       <option key={name} value={name}>
-                        {name}{currentUser?.city && name.toLowerCase() === currentUser.city.toLowerCase() ? (language === 'en' ? ' (my city)' : ' (मेरा शहर)') : ''}{c ? ` · ${c.count}` : ''}
+                        {name}{currentUser?.city && name === tidyCity(currentUser.city) ? (language === 'en' ? ' (my city)' : ' (मेरा शहर)') : ''}{c ? ` · ${c.count}` : ''}
                       </option>
                     );
                   })}
