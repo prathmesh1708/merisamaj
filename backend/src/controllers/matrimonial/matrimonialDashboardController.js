@@ -127,7 +127,7 @@ exports.getDashboard = async (req, res) => {
 const getRecommendations = async (userId, myProfile, subscription, filters = {}, known = {}) => {
   // ─── If married/closed, return empty recommendations ──────────────────────
   if (myProfile && (myProfile.isClosed || myProfile.status === 'married')) {
-    return { recommendedMatches: [], newMembers: [], recentlyActive: [], premiumMembers: [], nearYou: [] };
+    return { allMatches: [], recommendedMatches: [], newMembers: [], recentlyActive: [], premiumMembers: [], nearYou: [] };
   }
 
   const { getEffectiveFeatures } = require('../../middleware/subscriptionMiddleware');
@@ -157,7 +157,7 @@ const getRecommendations = async (userId, myProfile, subscription, filters = {},
   const viewerHasPhoto = Array.isArray(myProfile?.photos) && myProfile.photos.some(p => !p.isDeleted);
   const viewerPct = myProfile?.profileCompletion?.percentage ?? 0;
   if (!myProfile || myProfile.status !== 'active' || myProfile.isClosed || viewerPct < completionRequired || !viewerHasPhoto) {
-    return { recommendedMatches: [], newMembers: [], recentlyActive: [], premiumMembers: [], nearYou: [] };
+    return { allMatches: [], recommendedMatches: [], newMembers: [], recentlyActive: [], premiumMembers: [], nearYou: [] };
   }
 
   // Consolidate block list cleanly
@@ -195,7 +195,7 @@ const getRecommendations = async (userId, myProfile, subscription, filters = {},
     canSeeSiblingSubCommunities: !!planFeatures?.allSubCommunitiesAccess,
     scope
   });
-  if (scopeBlocked) return { recommendedMatches: [], newMembers: [], recentlyActive: [], premiumMembers: [], nearYou: [] };
+  if (scopeBlocked) return { allMatches: [], recommendedMatches: [], newMembers: [], recentlyActive: [], premiumMembers: [], nearYou: [] };
   baseQuery.$and = [communityCondition];
 
   // ─── Apply opposite gender filter (Strictly Enforce) ────────────────────
@@ -308,14 +308,17 @@ const getRecommendations = async (userId, myProfile, subscription, filters = {},
         allowed.push({ userId: { $nin: myCommunityUsers } });
       }
     }
-    if (!allowed.length) return { recommendedMatches: [], newMembers: [], recentlyActive: [], premiumMembers: [], nearYou: [] };
+    if (!allowed.length) return { allMatches: [], recommendedMatches: [], newMembers: [], recentlyActive: [], premiumMembers: [], nearYou: [] };
     baseQuery.$and.push({ $or: allowed });
   }
 
   // Fetch a wider pool for each list, then drop profiles that break the user's
   // must-match partner preferences (age range, marital status) before trimming.
   const pool = limit * 4;
-  const [candidatePool, newMembers, premiumMembers, nearYou] = await Promise.all([
+  const [everyMatch, candidatePool, newMembers, premiumMembers, nearYou] = await Promise.all([
+    // Every match, for the app's feed and its profile count (safety cap 500)
+    MatrimonialProfile.find(baseQuery).sort({ createdAt: -1 }).limit(500).populate('userId', 'name avatar subCommunity verificationStatus isAadharVerified aadhaarVerifiedName').lean({ virtuals: true }),
+
     // Candidates for "Recommended Matches": ranked by partner-preference match below
     MatrimonialProfile.find(baseQuery).sort({ lastActiveAt: -1 }).limit(200).populate('userId', 'name avatar subCommunity verificationStatus isAadharVerified aadhaarVerifiedName').lean({ virtuals: true }),
 
@@ -359,9 +362,10 @@ const getRecommendations = async (userId, myProfile, subscription, filters = {},
   );
   scored.sort((a, b) => (b.result.matchPercentage - a.result.matchPercentage)
     || (new Date(b.profile.lastActiveAt || 0) - new Date(a.profile.lastActiveAt || 0)));
-  // Premium badge: each shown profile's active matrimonial plan. Kept separate from
+  // Premium badge: which shown profiles have an active matrimonial plan. The plan's
+  // name is not sent: other members must not see which package someone bought. Kept separate from
   // `membershipTier`, which the app uses to lock profiles by plan rank.
-  const shownUserIds = [...candidatePool, ...newMembers, ...recentlyActive, ...premiumMembers, ...nearYou]
+  const shownUserIds = [...everyMatch, ...candidatePool, ...newMembers, ...recentlyActive, ...premiumMembers, ...nearYou]
     .map(p => p.userId?._id || p.userId)
     .filter(Boolean);
   const activeSubs = shownUserIds.length
@@ -370,20 +374,20 @@ const getRecommendations = async (userId, myProfile, subscription, filters = {},
         planType: { $ne: 'app' },
         status: { $in: ['active', 'grace', 'cancelled'] },
         endDate: { $gte: new Date() }
-      }).select('userId planName').lean()
+      }).select('userId').lean()
     : [];
-  const planByUser = new Map(activeSubs.map(s => [String(s.userId), s.planName]));
+  const premiumUsers = new Set(activeSubs.map(s => String(s.userId)));
   // Same community by account, so the app's "My Community" / "Other Communities"
   // pills don't depend on the community name typed on the profile.
   const ownCommunityUsers = new Set((await myCommunityUsersP).map(String));
   const withTier = (profile, built) => {
     const ownerId = String(profile.userId?._id || profile.userId);
-    const planName = planByUser.get(ownerId);
-    return { ...built, isPremium: !!planName, premiumPlan: planName || null, fromMyCommunity: ownCommunityUsers.has(ownerId) };
+    return { ...built, isPremium: premiumUsers.has(ownerId), fromMyCommunity: ownCommunityUsers.has(ownerId) };
   };
   // Privacy: full profile only for members already connected (accepted interest);
   // everyone else gets the restricted view (blurred photo for private profiles).
   const lists = {
+    allMatches: myProfile ? everyMatch.filter(p => passesHardPreferences(myProfile, p)) : everyMatch,
     newMembers: fits(newMembers), recentlyActive: fits(recentlyActive),
     premiumMembers: fits(premiumMembers), nearYou: fits(nearYou)
   };
@@ -398,7 +402,16 @@ const getRecommendations = async (userId, myProfile, subscription, filters = {},
   await ensureBlurredPhotos(shown.filter(p => !isConnectedTo(p)), { includePublic: !canViewPhotos, waitMs: 2500 });
   const build = (p) => withTier(p, buildProfileForViewer(p, { isConnected: isConnectedTo(p), canViewPhotos }));
 
+  // Alphabetical by the name the card shows; cards with a hidden name come last
+  const byShownName = (a, b) => {
+    const x = String(a.personal?.fullName || '').trim();
+    const y = String(b.personal?.fullName || '').trim();
+    if (!x || !y) return (x ? 0 : 1) - (y ? 0 : 1);
+    return x.localeCompare(y, 'en', { sensitivity: 'base' });
+  };
+
   return {
+    allMatches:     lists.allMatches.map(build).sort(byShownName),
     recommendedMatches: top.map(({ profile, result }) => ({ ...build(profile), ...result })),
     newMembers:     lists.newMembers.map(build),
     recentlyActive: lists.recentlyActive.map(build),

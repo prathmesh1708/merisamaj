@@ -590,7 +590,9 @@ const MatrimonialHomePage = () => {
   // Deduplicates profiles and falls back gracefully.
   const feedProfiles = useMemo(() => {
     const recs = dashboard?.recommendations;
-    const combined = [
+    // allMatches = every match, already in alphabetical order; the other lists are
+    // only used with a server that doesn't send it yet
+    const combined = recs?.allMatches || [
       ...(recs?.recommendedMatches || []),
       ...(recs?.newMembers || []),
       ...(recs?.recentlyActive || []),
@@ -1122,6 +1124,11 @@ const MatrimonialHomePage = () => {
                   Updating matches…
                 </div>
               )}
+              {visibleFeed.length > 0 && (
+                <p className="text-[12.5px] font-black text-slate-700">
+                  {filteredFeed.length} {filteredFeed.length === 1 ? 'profile' : 'profiles'}
+                </p>
+              )}
               {visibleFeed.length > 0 ? (
                 <>
                 {visibleFeed.map((profile, feedIndex) => {
@@ -1228,9 +1235,12 @@ const MatrimonialHomePage = () => {
 
                         <div className="relative z-10 px-5 pb-3 pointer-events-none flex flex-col justify-end">
                           <div className="flex items-center gap-1.5 flex-wrap mb-2.5">
-                            <span className={`px-3 py-1 text-[10px] font-black uppercase tracking-wider rounded-full shadow-sm ${profile.isPremium ? 'bg-gradient-to-r from-amber-400 to-yellow-500 text-amber-950' : getTierStyle(profile.membershipTier)}`}>
-                              {profile.isPremium ? (profile.premiumPlan || 'Premium') : profile.membershipTier}
-                            </span>
+                            {/* Paid members carry the crown badge above; their package name is private */}
+                            {!profile.isPremium && (
+                              <span className={`px-3 py-1 text-[10px] font-black uppercase tracking-wider rounded-full shadow-sm ${getTierStyle(profile.membershipTier)}`}>
+                                {profile.membershipTier}
+                              </span>
+                            )}
                             {profile.community && (
                               <span className="px-2.5 py-1 text-[10.5px] font-extrabold rounded-full bg-white/20 backdrop-blur-md text-white border border-white/30 shadow-sm flex items-center gap-1">
                                 🏷️ {profile.community}

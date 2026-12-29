@@ -277,6 +277,10 @@ const MatrimonialSubscriptionPage = () => {
               </button>
             )}
 
+            {/* Free members: what they have used of the Free plan's limits (a bought
+                plan shows this on the dashboard above) */}
+            {!isActive && <MySubscriptionPanel />}
+
             {/* Tab Switcher */}
             <div className="bg-white border border-slate-200 p-1.5 rounded-2xl flex gap-1.5 shadow-sm">
               <button
