@@ -7,6 +7,7 @@ import {
 } from 'lucide-react';
 import { matrimonialShortlistService, matrimonialInterestService } from '../../../../core/api/matrimonialService';
 import { useMatrimonial } from './MatrimonialContext';
+import CenterAlertModal from './components/CenterAlertModal';
 
 const MatrimonialShortlistPage = () => {
   const navigate  = useNavigate();
@@ -20,7 +21,7 @@ const MatrimonialShortlistPage = () => {
   const [sendingInterest, setSendingInterest] = useState(null);
   const [toast, setToast]           = useState('');
 
-  const showToast = (msg) => { setToast(msg); setTimeout(() => setToast(''), 3000); };
+  const showToast = (msg) => { setToast(msg); };
 
   const loadShortlist = useCallback(async () => {
     setLoading(true);
@@ -237,11 +238,7 @@ const MatrimonialShortlistPage = () => {
       </div>
 
       {/* Toast */}
-      {toast && (
-        <div className="fixed top-16 left-1/2 -translate-x-1/2 bg-slate-900/90 text-white text-[12px] font-black px-5 py-3 rounded-full shadow-lg z-[60]">
-          {toast}
-        </div>
-      )}
+      <CenterAlertModal message={toast} onClose={() => setToast('')} />
     </div>
   );
 };

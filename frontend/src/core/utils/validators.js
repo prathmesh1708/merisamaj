@@ -11,7 +11,7 @@
 // ─── ALLOWED ENUM VALUES ─────────────────────────────────────────────────────
 export const ALLOWED_GENDERS = ['Male', 'Female', 'Other'];
 export const ALLOWED_BLOOD_GROUPS = ['A+', 'A-', 'B+', 'B-', 'O+', 'O-', 'AB+', 'AB-'];
-export const ALLOWED_MARITAL_STATUSES = ['Single', 'Married', 'Divorced', 'Widowed', 'Separated'];
+export const ALLOWED_MARITAL_STATUSES = ['Unmarried', 'Single', 'Married', 'Divorced', 'Widowed', 'Separated'];
 export const ALLOWED_IMAGE_TYPES = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp'];
 export const ALLOWED_IMAGE_EXTENSIONS = ['.jpg', '.jpeg', '.png', '.webp'];
 export const MAX_IMAGE_SIZE_BYTES = 5 * 1024 * 1024; // 5MB

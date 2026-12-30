@@ -7,6 +7,7 @@ import {
 } from 'lucide-react';
 import { useMatrimonial } from './MatrimonialContext';
 import { matrimonialProfileService, matrimonialInterestService } from '../../../../core/api/matrimonialService';
+import CenterAlertModal from './components/CenterAlertModal';
 
 // ─── Profile Card ─────────────────────────────────────────────────────────────
 const ProfileCard = ({ profile, onInterest, onShortlist, isShortlisted, interestsSent, navigate }) => {
@@ -137,7 +138,7 @@ const MatrimonialSearchPage = () => {
   const observerRef  = useRef(null);
   const sentinelRef  = useRef(null);
 
-  const showToast = (msg) => { setToast(msg); setTimeout(() => setToast(''), 3000); };
+  const showToast = (msg) => { setToast(msg); };
 
   // Block married users
   useEffect(() => {
@@ -418,7 +419,7 @@ const MatrimonialSearchPage = () => {
               {profileGate.message}
             </p>
             <button
-              onClick={() => navigate(profileGate.code === 'PROFILE_REQUIRED' ? '/member/matrimonial/setup' : '/member/matrimonial')}
+              onClick={() => navigate('/member/matrimonial?tab=my-profile&screen=edit-profile')}
               className="mt-4 px-6 py-2.5 bg-rose-500 text-white rounded-xl text-[12.5px] font-bold active:scale-95"
             >
               {profileGate.code === 'PROFILE_REQUIRED' ? 'Create Profile' : 'Complete / Activate Profile'}
@@ -466,11 +467,7 @@ const MatrimonialSearchPage = () => {
       </div>
 
       {/* Toast */}
-      {toast && (
-        <div className="fixed top-16 left-1/2 -translate-x-1/2 bg-slate-900/90 text-white text-[12px] font-black px-5 py-3 rounded-full shadow-lg z-[60] max-w-[90vw] text-center">
-          {toast}
-        </div>
-      )}
+      <CenterAlertModal message={toast} onClose={() => setToast('')} />
     </div>
   );
 };

@@ -10,6 +10,7 @@ import { useData } from '../../context/DataProvider';
 import { useAuth } from '../../../../core/auth/useAuth';
 import { disabilityFormFromProfile, disabilityPayloadFromForm } from './disabilityOptions';
 import DisabilityTypePicker from './components/DisabilityTypePicker';
+import CenterAlertModal from './components/CenterAlertModal';
 
 // Server fields only (validation already blocked a "Yes" without a type)
 const disabilityFields = (form) => {
@@ -256,7 +257,7 @@ const MatrimonialSetupPage = ({ isHub = false, onPublish }) => {
     }
   }, [currentUser, auth?.user, profile]);
 
-  const showToast = (msg) => { setToast(msg); setTimeout(() => setToast(''), 3000); };
+  const showToast = (msg) => { setToast(msg); };
   const handleChange = (e) => setForm(f => ({ ...f, [e.target.name]: e.target.value }));
 
   // Build API payload from form
@@ -683,11 +684,7 @@ const MatrimonialSetupPage = ({ isHub = false, onPublish }) => {
       </form>
 
       {/* Toast */}
-      {toast && (
-        <div className="fixed top-5 left-1/2 -translate-x-1/2 bg-slate-900/90 text-white text-[12.5px] font-black px-5 py-3 rounded-full shadow-lg z-[60]">
-          {toast}
-        </div>
-      )}
+      <CenterAlertModal message={toast} onClose={() => setToast('')} />
     </div>
   );
 };

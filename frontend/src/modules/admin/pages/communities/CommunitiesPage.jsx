@@ -1583,6 +1583,7 @@ const SubLocalHeadLocationWiseView = ({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [locations, setLocations] = useState([]);
+  const [citySearch, setCitySearch] = useState('');
   const [stats, setStats] = useState({
     activeLocationsCount: 0,
     totalCommunityHeadsCount: 0,
@@ -2207,6 +2208,59 @@ The account is removed and can no longer log in. This cannot be undone from here
         </div>
       </div>
 
+      {/* City Search Bar */}
+      <div style={{ display: 'flex', alignItems: 'center', gap: '10px', margin: '14px 0 16px', flexWrap: 'wrap' }}>
+        <div style={{ position: 'relative', flex: '1 1 280px', maxWidth: '420px' }}>
+          <input
+            type="text"
+            value={citySearch}
+            onChange={(e) => setCitySearch(e.target.value)}
+            placeholder="Search city / location name..."
+            aria-label="Search city"
+            style={{
+              width: '100%',
+              padding: '10px 36px 10px 14px',
+              borderRadius: '12px',
+              border: '1.5px solid #e2e8f0',
+              background: '#ffffff',
+              fontSize: '0.88rem',
+              fontWeight: 600,
+              color: '#1e293b',
+              outline: 'none'
+            }}
+          />
+          {citySearch && (
+            <button
+              type="button"
+              onClick={() => setCitySearch('')}
+              aria-label="Clear city search"
+              style={{
+                position: 'absolute',
+                right: '10px',
+                top: '50%',
+                transform: 'translateY(-50%)',
+                border: 'none',
+                background: '#f1f5f9',
+                color: '#64748b',
+                borderRadius: '999px',
+                width: '22px',
+                height: '22px',
+                fontSize: '0.75rem',
+                fontWeight: 800,
+                cursor: 'pointer'
+              }}
+            >
+              ✕
+            </button>
+          )}
+        </div>
+        {citySearch.trim() && (
+          <span style={{ fontSize: '0.8rem', fontWeight: 700, color: '#64748b' }}>
+            {locations.filter(l => String(l.name || '').toLowerCase().includes(citySearch.trim().toLowerCase())).length} of {locations.length} locations
+          </span>
+        )}
+      </div>
+
       {/* Loading & Error States */}
       {loading ? (
         <div className="communities-loading" style={{ padding: '60px 0' }}>
@@ -2218,10 +2272,27 @@ The account is removed and can no longer log in. This cannot be undone from here
           <p>⚠️ {error}</p>
           <button className="community-btn-secondary" onClick={fetchLocationData}>Retry</button>
         </div>
-      ) : (
+      ) : (() => {
+        const q = citySearch.trim().toLowerCase();
+        const filteredLocations = q
+          ? locations.filter(loc => String(loc.name || '').toLowerCase().includes(q))
+          : locations;
+        if (q && filteredLocations.length === 0) {
+          return (
+            <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '16px', padding: '36px 20px', textAlign: 'center', margin: '12px 0' }}>
+              <p style={{ margin: '0 0 10px', fontSize: '0.95rem', fontWeight: 700, color: '#475569' }}>
+                No city found matching "{citySearch.trim()}".
+              </p>
+              <button type="button" className="community-btn-secondary" onClick={() => setCitySearch('')}>
+                Clear Search
+              </button>
+            </div>
+          );
+        }
+        return (
         /* Main 2x2 Grid of Location Cards matching Image 2 */
         <div className="subcomm-cards-grid">
-          {locations.map(loc => {
+          {filteredLocations.map(loc => {
             const isLocActive = loc.isActive !== false;
             const isEditing = editingLoc?.id === loc.id;
             const locHeadCount = (loc.localHeadsList && loc.localHeadsList.length) || loc.localHeadsCount || 0;
@@ -2428,7 +2499,8 @@ The account is removed and can no longer log in. This cannot be undone from here
             );
           })}
         </div>
-      )}
+        );
+      })()}
 
       {/* People in cities that are not a location of this community yet */}
       {!loading && (unlistedCities.length > 0 || noAddressCount > 0) && (

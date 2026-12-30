@@ -1405,9 +1405,15 @@ const getPublicCities = async (req, res) => {
       ? (targetCommunity?.subCommunities || []).find(s => (s.name || '').trim().toLowerCase() === subKey)
       : null;
     const scopedCityIds = subDoc && Array.isArray(subDoc.cityIds) ? subDoc.cityIds : (targetCommunity?.cityIds || []);
-    const assignedCityIdsSet = new Set(scopedCityIds.map(id => id.toString()));
+    const rawInactiveIds = subDoc && Array.isArray(subDoc.inactiveCityIds)
+      ? subDoc.inactiveCityIds
+      : (targetCommunity?.inactiveCityIds || []);
+    const inactiveIdsSet = new Set(rawInactiveIds.map(id => id.toString()));
+    const assignedCityIdsSet = new Set(
+      scopedCityIds.map(id => id.toString()).filter(id => !inactiveIdsSet.has(id))
+    );
     const assignedCityNamesSet = new Set(
-      [targetCommunity?.city].filter(Boolean).map(c => c.toLowerCase().trim())
+      (!subKey && targetCommunity?.city) ? [targetCommunity.city.toLowerCase().trim()] : []
     );
 
     const mainHasHead = !!targetCommunity?.headId;
@@ -1460,14 +1466,21 @@ const getPublicCities = async (req, res) => {
       };
     });
 
+    // When scoped=1 (e.g. Onboarding Step 2) or a sub-community is specified, return ONLY
+    // the cities actually assigned to that sub-community / community.
+    const shouldScope = String(req.query.scoped || '') === '1' || Boolean(subKey);
+    const finalCities = (targetCommunity && shouldScope)
+      ? enrichedCities.filter(c => c.hasCommunity)
+      : enrichedCities;
+
     // Sort: Green dot (isCovered: true) first, then alphabetical by name
-    enrichedCities.sort((a, b) => {
+    finalCities.sort((a, b) => {
       if (a.isCovered && !b.isCovered) return -1;
       if (!a.isCovered && b.isCovered) return 1;
       return a.name.localeCompare(b.name);
     });
 
-    res.json({ success: true, data: enrichedCities });
+    res.json({ success: true, data: finalCities });
   } catch (error) {
     console.error('getPublicCities error:', error);
     res.status(500).json({ success: false, message: 'Failed to fetch cities' });

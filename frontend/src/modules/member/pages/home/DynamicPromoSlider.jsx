@@ -123,16 +123,16 @@ export const DynamicPromoSlider = ({ customBanners = null }) => {
 
   return (
     <div className="px-3 mt-6 relative z-10 select-none animate-fade-in-up">
-      {/* Slider Container */}
+      {/* Slider Container — adapts height to each banner image's natural aspect ratio */}
       <div
-        className="relative w-full h-[260px] sm:h-[300px] rounded-[26px] overflow-hidden shadow-lg shadow-purple-500/10 border border-slate-200/80 bg-slate-900 group"
+        className="relative w-full rounded-[26px] overflow-hidden shadow-lg shadow-purple-500/10 border border-slate-200/80 bg-slate-900 group"
         onMouseEnter={() => setIsPaused(true)}
         onMouseLeave={() => setIsPaused(false)}
         onTouchStart={handleTouchStart}
         onTouchMove={handleTouchMove}
         onTouchEnd={handleTouchEnd}
       >
-        <AnimatePresence initial={false} custom={direction}>
+        <AnimatePresence mode="wait" initial={false} custom={direction}>
           <motion.div
             key={page}
             custom={direction}
@@ -140,23 +140,22 @@ export const DynamicPromoSlider = ({ customBanners = null }) => {
             initial="enter"
             animate="center"
             exit="exit"
-            className="absolute inset-0 w-full h-full cursor-pointer"
+            className="relative w-full cursor-pointer"
             onClick={() => handleBannerClick(currentBanner)}
           >
-            {/* Background Image */}
+            {/* Background Image — full image visible without cropping */}
             <img
               src={optimizeImage(currentBanner.image, BANNER_WIDTH)}
               decoding="async"
               alt={currentBanner.title}
-              className="w-full h-full object-cover object-center"
+              className="w-full h-auto max-h-[75vh] object-contain mx-auto block"
             />
 
-            {/* Gradient Dark Overlay */}
-            {/* Photo stays clear; only a soft fade at the very bottom keeps the white text readable */}
-            <div className="absolute inset-x-0 bottom-0 h-[45%] bg-gradient-to-t from-black/55 to-transparent" />
+            {/* Soft bottom gradient so white title/CTA stay readable over bright posters */}
+            <div className="absolute inset-x-0 bottom-0 h-[48%] bg-gradient-to-t from-black/80 via-black/35 to-transparent pointer-events-none" />
 
             {/* Banner Content */}
-            <div className="absolute inset-0 p-4 sm:p-5 flex flex-col justify-between text-left">
+            <div className="absolute inset-0 p-4 sm:p-5 flex flex-col justify-between text-left pointer-events-none">
               {/* Top Tag */}
               <div className="flex items-center justify-between">
                 <span className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-wider bg-gradient-to-r ${currentBanner.tagColor} shadow-md border border-white/20 backdrop-blur-md`}>
@@ -178,7 +177,7 @@ export const DynamicPromoSlider = ({ customBanners = null }) => {
                   {currentBanner.subtitle}
                 </p>
 
-                <div className="pt-1.5 flex items-center gap-2">
+                <div className="pt-1.5 flex items-center gap-2 pointer-events-auto">
                   <button
                     onClick={(e) => {
                       e.stopPropagation();

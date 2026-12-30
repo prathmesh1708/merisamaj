@@ -196,6 +196,8 @@ export const UserTable = ({
                 <th className="px-6 py-4">Contact</th>
                 <th className="px-6 py-4">Community</th>
                 <th className="px-6 py-4">Location</th>
+                <th className="px-6 py-4">Marital Status</th>
+                <th className="px-6 py-4">Matrimonial</th>
                 <th className="px-6 py-4">Head / Verified By</th>
                 <th className="px-6 py-4">Verification</th>
                 <th className="px-6 py-4">Status</th>
@@ -206,7 +208,7 @@ export const UserTable = ({
             <tbody className="divide-y divide-gray-100">
               {users.length === 0 ? (
                 <tr>
-                  <td colSpan="11" className="px-6 py-16 text-center">
+                  <td colSpan="13" className="px-6 py-16 text-center">
                     <div className="flex flex-col items-center gap-3">
                       <div className="w-14 h-14 bg-gray-100 rounded-2xl flex items-center justify-center">
                         <User size={24} className="text-gray-400" />
@@ -299,6 +301,31 @@ export const UserTable = ({
                       <p className="text-xs text-gray-500 mt-0.5">
                         {[user.district && user.district !== user.city ? user.district : null, user.state, user.pincode].filter(Boolean).join(', ') || '—'}
                       </p>
+                    </td>
+
+                    {/* Marital Status */}
+                    <td className="px-6 py-4">
+                      <span className="text-xs font-semibold text-gray-700">
+                        {user.maritalStatus || '—'}
+                      </span>
+                    </td>
+
+                    {/* Matrimonial Live Status */}
+                    <td className="px-6 py-4">
+                      {user.matrimonialLive ? (
+                        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                          <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                          Live
+                        </span>
+                      ) : user.hasMatrimonialProfile ? (
+                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-amber-50 text-amber-700 border border-amber-200">
+                          Not Live
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-gray-100 text-gray-500 border border-gray-200">
+                          No Profile
+                        </span>
+                      )}
                     </td>
 
                     {/* Head / Verified By */}

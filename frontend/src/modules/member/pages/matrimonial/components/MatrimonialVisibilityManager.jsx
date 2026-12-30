@@ -16,6 +16,7 @@ import DisabilityTypePicker from './DisabilityTypePicker';
 import MoreDetailsScreen from './MoreDetailsScreen';
 import SupportPanel from '../../../components/support/SupportPanel';
 import { useMatrimonialNav } from '../useMatrimonialNav';
+import CenterAlertModal from './CenterAlertModal';
 
 const toDateInputValue = (value) => {
   if (!value) return '';
@@ -838,8 +839,27 @@ const MatrimonialScreens = ({
             </div>
 
             <div className="flex-1 min-w-0">
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between gap-2">
                 <h3 className="text-[15px] font-black text-slate-800 truncate">{previewUser.name}</h3>
+                {(() => {
+                  const isLive = Boolean(
+                    myProfile &&
+                    myProfile.status === 'active' &&
+                    !myProfile.isClosed &&
+                    (photosList.length > 0 || (myProfile.photos || []).some(p => !p.isDeleted)) &&
+                    completion.percentage >= 50
+                  );
+                  return isLive ? (
+                    <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-[11px] font-extrabold shrink-0">
+                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                      Live
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-amber-700 text-[11px] font-extrabold shrink-0">
+                      Not Live
+                    </span>
+                  );
+                })()}
               </div>
               <p className="text-[11px] text-slate-400 font-bold">ID: {previewUser.id}</p>
               {previewUser.aadhaarVerified && (
@@ -2771,18 +2791,13 @@ export const MatrimonialVisibilityManager = (props) => {
   const showToast = useCallback((msg) => {
     clearTimeout(timerRef.current);
     setToastMessage(msg);
-    timerRef.current = setTimeout(() => setToastMessage(''), 3000);
   }, []);
   useEffect(() => () => clearTimeout(timerRef.current), []);
 
   return (
     <>
       <MatrimonialScreens {...props} showToast={showToast} />
-      {toastMessage && (
-        <div role="status" className="fixed top-5 left-1/2 -translate-x-1/2 w-max max-w-[90vw] text-center bg-slate-900/95 backdrop-blur-sm text-white text-[12.5px] font-black px-5 py-3 rounded-3xl shadow-lg z-50 animate-bounce-in border border-white/10">
-          {toastMessage}
-        </div>
-      )}
+      <CenterAlertModal message={toastMessage} onClose={() => setToastMessage('')} />
     </>
   );
 };

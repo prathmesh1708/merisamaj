@@ -18,6 +18,7 @@ import {
 import MatchScoreBadge from './components/MatchScoreBadge';
 import MarriageSuccessScreen from './components/MarriageSuccessScreen';
 import PhotoLightbox from './components/PhotoLightbox';
+import CenterAlertModal from './components/CenterAlertModal';
 import { disabilityLabel } from './disabilityOptions';
 import { publicAppUrl } from '../../../../core/utils/publicUrl';
 import PhotoGuard from '../../../../core/components/PhotoGuard';
@@ -80,7 +81,7 @@ const MatrimonialProfilePage = () => {
   const [showMarriageSuccess, setShowMarriageSuccess] = useState(false);
   const [pendingMarriageRequestId, setPendingMarriageRequestId] = useState(null);
 
-  const showToast = (msg) => { setToast(msg); setTimeout(() => setToast(''), 2800); };
+  const showToast = (msg) => { setToast(msg); };
 
   // ─── Load Profile ────────────────────────────────────────────────────────────
   const loadProfile = useCallback(async () => {
@@ -142,12 +143,12 @@ const MatrimonialProfilePage = () => {
         </button>
       )}
       {errorCode === 'PROFILE_REQUIRED' && (
-        <button onClick={() => navigate('/member/matrimonial/setup')} className="px-6 py-2.5 bg-rose-500 text-white rounded-xl text-sm font-bold">
+        <button onClick={() => navigate('/member/matrimonial?tab=my-profile&screen=edit-profile')} className="px-6 py-2.5 bg-rose-500 text-white rounded-xl text-sm font-bold">
           Create Matrimonial Profile
         </button>
       )}
       {errorCode === 'PROFILE_NOT_LIVE' && (
-        <button onClick={() => navigate('/member/matrimonial')} className="px-6 py-2.5 bg-rose-500 text-white rounded-xl text-sm font-bold">
+        <button onClick={() => navigate('/member/matrimonial?tab=my-profile&screen=edit-profile')} className="px-6 py-2.5 bg-rose-500 text-white rounded-xl text-sm font-bold">
           Complete / Activate Profile
         </button>
       )}
@@ -832,12 +833,8 @@ View plans?`)) navigate('/member/matrimonial/subscription');
         />
       )}
 
-      {/* ─── TOAST ─── */}
-      {toast && (
-        <div className="fixed top-5 left-1/2 -translate-x-1/2 bg-slate-900/90 text-white text-[12px] font-black px-5 py-3 rounded-full shadow-lg z-[60] max-w-[90vw] text-center">
-          {toast}
-        </div>
-      )}
+      {/* ─── POPUP MESSAGE ─── */}
+      <CenterAlertModal message={toast} onClose={() => setToast('')} />
     </div>
   );
 };

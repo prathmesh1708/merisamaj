@@ -9,6 +9,7 @@ import { matrimonialSubscriptionService } from '../../../../core/api/matrimonial
 import { loadRazorpayScript } from '../../../../core/utils/razorpayLoader';
 import { MySubscriptionPanel } from './components/MySubscriptionPanel';
 import PlanFeaturesModal from '../../components/common/PlanFeaturesModal';
+import CenterAlertModal from './components/CenterAlertModal';
 
 // ─── Feature Keys for Matrix ──────────────────────────────────────────────────
 const MatrimonialSubscriptionPage = () => {
@@ -58,7 +59,7 @@ const MatrimonialSubscriptionPage = () => {
     }
   };
 
-  const showToast = (msg) => { setToast(msg); setTimeout(() => setToast(''), 3500); };
+  const showToast = (msg) => { setToast(msg); };
   const submitPremierRequest = async () => {
     setPremierRequesting(true);
     setPremierRequestError('');
@@ -202,11 +203,7 @@ const MatrimonialSubscriptionPage = () => {
   return (
     <div className="min-h-screen bg-[#f8fafc] pb-28 relative font-sans text-slate-800 w-full max-w-full overflow-x-hidden">
       {/* Toast */}
-      {toast && (
-        <div className="fixed top-5 left-1/2 -translate-x-1/2 z-[70] bg-slate-900 text-white font-extrabold text-[12px] px-5 py-3 rounded-full shadow-xl flex items-center gap-2">
-          <Sparkles size={13} className="text-amber-400" />{toast}
-        </div>
-      )}
+      <CenterAlertModal message={toast} onClose={() => setToast('')} />
 
       {/* ─── HEADER ─── */}
       <div className="bg-white border-b border-gray-100 flex items-center justify-between px-4 h-14 sticky top-0 z-30 shadow-sm">

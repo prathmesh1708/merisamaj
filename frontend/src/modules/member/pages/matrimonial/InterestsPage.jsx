@@ -10,6 +10,7 @@ import { useInterests } from '../../../../hooks/useInterests';
 import { useMatrimonial } from './MatrimonialContext';
 import { matrimonialChatService, matrimonialMarriageService } from '../../../../core/api/matrimonialService';
 import MarriageSuccessScreen from './components/MarriageSuccessScreen';
+import CenterAlertModal from './components/CenterAlertModal';
 
 // ─── Stat Card ────────────────────────────────────────────────────────────────
 const StatCard = ({ value, label, color, bgColor, icon: Icon }) => (
@@ -220,7 +221,7 @@ const InterestsPage = ({ isHub = false }) => {
   const [marriageActionLoading, setMarriageActionLoading] = useState(false);
   const [showMarriageSuccess, setShowMarriageSuccess] = useState(false);
 
-  const showToast = (msg) => { setToast(msg); setTimeout(() => setToast(''), 3000); };
+  const showToast = (msg) => { setToast(msg); };
 
   const loadAll = useCallback(() => {
     fetchReceivedInterests();
@@ -521,11 +522,7 @@ const InterestsPage = ({ isHub = false }) => {
       </div>
 
       {/* Toast */}
-      {toast && (
-        <div className="fixed top-16 left-1/2 -translate-x-1/2 bg-slate-900/90 text-white text-[12px] font-black px-5 py-3 rounded-full shadow-lg z-[60] max-w-[90vw] text-center">
-          {toast}
-        </div>
-      )}
+      <CenterAlertModal message={toast} onClose={() => setToast('')} />
     </div>
   );
 };

@@ -982,51 +982,46 @@ const OnboardingScreen = () => {
   ];
 
   useEffect(() => {
+    let cancelled = false;
     const loadCities = async () => {
+      // Wait for community (and sub-community if the community has sub-communities)
+      if (!selectedCommunity || selectedCommunity === 'other' || selectedSubCommunity === SUB_COMMUNITY_OTHER) {
+        setApiCities([]);
+        return;
+      }
+      if (availableSubCommunities.length > 0 && !selectedSubCommunity) {
+        setApiCities([]);
+        return;
+      }
       try {
         // Locations & Local Heads of the chosen sub-community only
-        const subParam = selectedSubCommunity && selectedSubCommunity !== SUB_COMMUNITY_OTHER ? `&subCommunity=${encodeURIComponent(selectedSubCommunity)}` : '';
-        const url = selectedCommunity && selectedCommunity !== 'other'
-          ? `/auth/cities?communityId=${selectedCommunity}${subParam}`
-          : '/auth/cities';
+        const subParam = selectedSubCommunity && selectedSubCommunity !== SUB_COMMUNITY_OTHER
+          ? `&subCommunity=${encodeURIComponent(selectedSubCommunity)}`
+          : '';
+        const url = `/auth/cities?communityId=${selectedCommunity}&scoped=1${subParam}`;
         const res = await axiosPublic.get(url);
-        if (res.data.success && res.data.data.length > 0) {
-          const fetched = res.data.data.map(c => ({
-            label: c.name,
-            value: c.name,
-            state: c.state || '',
-            dotColor: c.dotColor || 'red',
-            isCovered: Boolean(c.isCovered),
-            hasHead: Boolean(c.hasHead),
-            hasCommunity: Boolean(c.hasCommunity),
-            headInfo: c.headInfo || null,
-            statusText: c.statusText || (c.isCovered ? 'Head Assigned' : 'Head Pending')
-          }));
-          setApiCities(fetched);
-        } else {
-          setApiCities(DEFAULT_INDIAN_CITIES.map(c => ({
-            ...c,
-            dotColor: 'red',
-            isCovered: false,
-            hasHead: false,
-            hasCommunity: false,
-            statusText: 'Head Pending'
-          })));
-        }
+        if (cancelled) return;
+        const rows = res.data?.success && Array.isArray(res.data.data) ? res.data.data : [];
+        const fetched = rows.map(c => ({
+          label: c.name,
+          value: c.name,
+          state: c.state || '',
+          dotColor: c.dotColor || 'red',
+          isCovered: Boolean(c.isCovered),
+          hasHead: Boolean(c.hasHead),
+          hasCommunity: Boolean(c.hasCommunity),
+          headInfo: c.headInfo || null,
+          statusText: c.statusText || (c.isCovered ? 'Head Assigned' : 'Head Pending')
+        }));
+        setApiCities(fetched);
       } catch (err) {
         console.error('Failed to load public cities:', err);
-        setApiCities(DEFAULT_INDIAN_CITIES.map(c => ({
-          ...c,
-          dotColor: 'red',
-          isCovered: false,
-          hasHead: false,
-          hasCommunity: false,
-          statusText: 'Head Pending'
-        })));
+        if (!cancelled) setApiCities([]);
       }
     };
     loadCities();
-  }, [selectedCommunity, selectedSubCommunity]);
+    return () => { cancelled = true; };
+  }, [selectedCommunity, selectedSubCommunity, availableSubCommunities.length]);
 
   // Step 4 Personal
   const [avatar, setAvatar] = useState(null);
@@ -1149,7 +1144,7 @@ const OnboardingScreen = () => {
       if (userToLoad.avatar) setAvatar(userToLoad.avatar);
       if (userToLoad.dob) setDob(toDateOnly(userToLoad.dob)); // date field needs "YYYY-MM-DD"
       if (userToLoad.bloodGroup) setBloodGroup(userToLoad.bloodGroup);
-      if (userToLoad.maritalStatus) setMaritalStatus(userToLoad.maritalStatus);
+      if (userToLoad.maritalStatus) setMaritalStatus(userToLoad.maritalStatus === 'Single' ? 'Unmarried' : userToLoad.maritalStatus);
       if (userToLoad.gotra) setGotra(userToLoad.gotra);
       if (userToLoad.familyType) setFamilyType(userToLoad.familyType);
       if (userToLoad.qualification) setQualification(userToLoad.qualification);
@@ -1696,12 +1691,11 @@ const OnboardingScreen = () => {
                   type="button"
                   disabled={leavingToLogin}
                   onClick={handleGoToLogin}
-                  className="px-4 py-1.5 rounded-xl border border-[#7C3AED] text-[#7C3AED] bg-white text-[12.5px] font-extrabold inline-flex items-center justify-center gap-1.5 hover:bg-purple-50 transition-colors press-scale disabled:opacity-60"
+                  className="text-[#7C3AED] text-[13px] font-extrabold underline underline-offset-2 hover:text-[#6D28D9] transition-colors disabled:opacity-60 bg-transparent border-0 p-0"
                 >
-                  <LogIn size={14} strokeWidth={2.5} />
                   {leavingToLogin ? 'Opening login...' : 'Login'}
                 </button>
-                <p className="text-[12px] text-slate-500 font-semibold mt-2">Already have an account?</p>
+                <p className="text-[12px] text-slate-500 font-semibold mt-1.5">Already have an account?</p>
               </div>
             </div>
           )}
@@ -1791,7 +1785,13 @@ const OnboardingScreen = () => {
                   ) : (
                     <CustomSelect
                       value={selectedSubCommunity}
-                      onChange={(val) => { setSelectedSubCommunity(val); if (val !== SUB_COMMUNITY_OTHER) setCustomSubCommunity(''); setStepErrors(prev => ({ ...prev, subCommunity: '' })); }}
+                      onChange={(val) => {
+                        setSelectedSubCommunity(val);
+                        if (val !== SUB_COMMUNITY_OTHER) setCustomSubCommunity('');
+                        setSelectedCity('');
+                        setCityIsOther(false);
+                        setStepErrors(prev => ({ ...prev, subCommunity: '', city: '' }));
+                      }}
                       options={subCommunityOptions}
                       placeholder={availableSubCommunities.length ? 'Select sub-community' : 'No sub-communities yet — choose Other'}
                       disabled={!selectedCommunity}
@@ -1828,8 +1828,18 @@ const OnboardingScreen = () => {
                       setStepErrors(prev => ({ ...prev, city: '' }));
                     }}
                     options={cityOptions}
-                    placeholder="Select city"
-                    disabled={!selectedCommunity || (selectedCommunity === 'other' && !customCommunity.trim())}
+                    placeholder={
+                      selectedCommunity && selectedCommunity !== 'other' && availableSubCommunities.length > 0 && !selectedSubCommunity
+                        ? 'Select sub-community first'
+                        : apiCities.length === 0
+                          ? 'No assigned cities — choose Other'
+                          : 'Select city'
+                    }
+                    disabled={
+                      !selectedCommunity ||
+                      (selectedCommunity === 'other' && !customCommunity.trim()) ||
+                      (selectedCommunity !== 'other' && availableSubCommunities.length > 0 && !selectedSubCommunity)
+                    }
                     searchable
                   />
                   {cityIsOther && (
@@ -2066,7 +2076,7 @@ const OnboardingScreen = () => {
                       <CustomSelect
                         value={maritalStatus}
                         onChange={(val) => { setMaritalStatus(val); setStepErrors(prev => ({ ...prev, maritalStatus: '' })); }}
-                        options={['Single', 'Married', 'Widowed', 'Divorced', 'Separated']}
+                        options={['Unmarried', 'Married', 'Widowed', 'Divorced', 'Separated']}
                         placeholder="Select"
                       />
                     </div>

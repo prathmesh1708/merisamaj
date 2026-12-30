@@ -18,6 +18,7 @@ import { matrimonialChatService, matrimonialProfileService, matrimonialMarriageS
 import ReopenProfileSheet from './components/ReopenProfileSheet';
 import PlanLockScreen from './components/PlanLockScreen';
 import { MatrimonialVisibilityManager } from './components/MatrimonialVisibilityManager';
+import CenterAlertModal from './components/CenterAlertModal';
 import InterestsPage from './InterestsPage';
 import { useMatrimonialChat } from '../../../../hooks/useMatrimonialChat';
 import PhotoGuard from '../../../../core/components/PhotoGuard';
@@ -480,7 +481,6 @@ const MatrimonialHomePage = () => {
 
   const showToast = (msg) => {
     setToastMessage(msg);
-    setTimeout(() => setToastMessage(''), 2500);
   };
 
   // Scroll lock effect for overlays
@@ -825,6 +825,14 @@ const MatrimonialHomePage = () => {
     return () => window.removeEventListener('matrimonialInterestAccepted', handleAccepted);
   }, []);
 
+  const isMyProfileLive = Boolean(
+    myProfile &&
+    myProfile.status === 'active' &&
+    !myProfile.isClosed &&
+    (myProfile.photos || []).some(p => !p.isDeleted) &&
+    (myProfile.profileCompletion?.percentage ?? 0) >= 50
+  );
+
   // Same header (avatar, "My matches", settings, Upgrade) on every tab
   const renderMatrimonialHeaderMain = () => (
     <>
@@ -846,6 +854,18 @@ const MatrimonialHomePage = () => {
                           ? (sub.activeProfileType === 'groom' ? "Son's Matches" : "Daughter's Matches") 
                           : "My matches"}
                       </h1>
+                      {myProfile !== undefined && (
+                        isMyProfileLive ? (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-[10px] font-extrabold shrink-0">
+                            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                            Live
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-amber-700 text-[10px] font-extrabold shrink-0">
+                            Not Live
+                          </span>
+                        )
+                      )}
                       {isCombo && (
                         <button
                           onClick={handleToggleComboActiveProfile}
@@ -1076,7 +1096,7 @@ const MatrimonialHomePage = () => {
                     Divorced / Separated? Reopen my profile
                   </button>
                 </div>
-              ) : !dashboardLoading && (!myProfile || myProfile.status !== 'active' || !(myProfile.photos || []).some(p => !p.isDeleted) || (myProfile.profileCompletion?.percentage ?? 0) < 50) ? (
+              ) : !dashboardLoading && !isMyProfileLive ? (
                 <div className="flex flex-col items-center justify-center py-12 text-center px-4 bg-white rounded-3xl border border-rose-100 shadow-sm">
                   <Lock size={38} className="text-rose-400 mb-3" />
                   <h3 className="text-[16px] font-black text-slate-800 mb-2">
@@ -1088,7 +1108,7 @@ const MatrimonialHomePage = () => {
                       : 'Complete your profile (including a photo) and make it active to view other members.'}
                   </p>
                   <button
-                    onClick={() => (myProfile ? nav.push({ tab: 'my-profile', screen: 'edit-profile' }) : navigate('/member/matrimonial/setup'))}
+                    onClick={() => nav.push({ tab: 'my-profile', screen: 'edit-profile' })}
                     className="mt-5 px-6 py-2.5 bg-rose-500 text-white rounded-xl text-[13px] font-bold shadow-sm active:scale-95"
                   >
                     {!myProfile ? 'Create Profile' : 'Complete / Activate Profile'}
@@ -2113,7 +2133,7 @@ const MatrimonialHomePage = () => {
                 </p>
 
                 <button
-                  onClick={() => (myProfile ? nav.push({ tab: 'my-profile', screen: 'edit-profile' }) : navigate('/member/matrimonial/setup'))}
+                  onClick={() => nav.push({ tab: 'my-profile', screen: 'edit-profile' })}
                   className="mt-6 text-[13px] font-black text-rose-500 hover:text-rose-600 block active:scale-95"
                 >
                   Update profile
@@ -3298,11 +3318,7 @@ const MatrimonialHomePage = () => {
 
   
       {/* ─── TOAST NOTIFICATION ─── */}
-      {toastMessage && (
-        <div className="fixed top-5 left-1/2 -translate-x-1/2 bg-slate-900/95 backdrop-blur-sm text-white text-[12.5px] font-black px-5 py-3 rounded-full shadow-lg z-[60] animate-bounce-in border border-white/10">
-          {toastMessage}
-        </div>
-      )}
+      <CenterAlertModal message={toastMessage} onClose={() => setToastMessage('')} />
 
     </div>
   );

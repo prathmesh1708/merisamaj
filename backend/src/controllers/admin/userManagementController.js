@@ -21,7 +21,7 @@ const statusMap = {
 };
 
 // ─── Helper: map DB user to a consistent frontend-friendly shape ───
-const formatUser = (user) => {
+const formatUser = (user, matriProfile = null) => {
   const comm = user.communityId;
   const hasHead = Boolean(comm && comm.headId);
   const headName = comm?.headId?.name || null;
@@ -29,6 +29,14 @@ const formatUser = (user) => {
 
   const headStatus = !comm ? 'no_community' : (hasHead ? 'assigned' : 'unassigned');
   const reviewer = user.membershipReview?.by;
+  const hasMatrimonialProfile = Boolean(matriProfile);
+  const matrimonialLive = Boolean(
+    matriProfile &&
+    matriProfile.status === 'active' &&
+    !matriProfile.isClosed &&
+    (matriProfile.photos || []).some(p => !p.isDeleted) &&
+    (matriProfile.profileCompletion?.percentage ?? 0) >= 50
+  );
 
   return {
     id: user._id,
@@ -42,6 +50,10 @@ const formatUser = (user) => {
     avatar: user.avatar || null,
     gender: user.gender || null,
     dob: user.dob || null,
+    maritalStatus: user.maritalStatus || matriProfile?.personal?.maritalStatus || null,
+    hasMatrimonialProfile,
+    matrimonialLive,
+    matrimonialStatus: matriProfile?.status || null,
     city: user.city || null,
     state: user.state || null,
     district: user.district || null,
@@ -218,9 +230,19 @@ exports.getUsers = async (req, res) => {
     const totalCount = users.length;
     const paginatedUsers = users.slice((pageNum - 1) * limitNum, pageNum * limitNum);
 
+    // Load matrimonial profile live/marital summary for the visible page of users
+    const MatrimonialProfile = require('../../models/MatrimonialProfile');
+    const pageUserIds = paginatedUsers.map(u => u._id);
+    const matriDocs = pageUserIds.length > 0
+      ? await MatrimonialProfile.find({ userId: { $in: pageUserIds }, isDeleted: false })
+          .select('userId status isClosed profileCompletion.percentage photos.isDeleted personal.maritalStatus')
+          .lean()
+      : [];
+    const matriByUserId = new Map(matriDocs.map(mp => [String(mp.userId), mp]));
+
     res.status(200).json({
       status: 'success',
-      data: paginatedUsers.map(formatUser),
+      data: paginatedUsers.map(u => formatUser(u, matriByUserId.get(String(u._id)) || null)),
       pagination: {
         page: pageNum,
         limit: limitNum,

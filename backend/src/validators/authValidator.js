@@ -14,7 +14,7 @@
 // ─── ALLOWED ENUM VALUES (mirrors frontend validators.js) ─────────────────────
 const ALLOWED_GENDERS = ['Male', 'Female', 'Other'];
 const ALLOWED_BLOOD_GROUPS = ['A+', 'A-', 'B+', 'B-', 'O+', 'O-', 'AB+', 'AB-'];
-const ALLOWED_MARITAL_STATUSES = ['Single', 'Married', 'Divorced', 'Widowed', 'Separated'];
+const ALLOWED_MARITAL_STATUSES = ['Unmarried', 'Single', 'Married', 'Divorced', 'Widowed', 'Separated'];
 
 // ─── REGEX PATTERNS (identical to frontend) ───────────────────────────────────
 const NAME_REGEX = /^[a-zA-Z\u0900-\u097F ]+$/;
