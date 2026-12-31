@@ -1,3 +1,4 @@
+import { useProfileSocial, useFamilyEnabled } from '../useProfileSocial';
 import React, { useState, useEffect } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { 
@@ -34,8 +35,9 @@ export const SettingsPage = () => {
     requestSocialData,
     requestFollowData
   } = useData();
-  // Follow requests and announcement status load when Settings opens
-  useEffect(() => { requestFollowData?.(); requestSocialData?.(); }, [requestFollowData, requestSocialData]);
+  const socialEnabled = useProfileSocial(currentUser, requestFollowData, requestSocialData);
+  const familyEnabled = useFamilyEnabled(currentUser);
+
 
   // Follow requests (private account)
   const [showRequestsModal, setShowRequestsModal] = useState(
@@ -45,9 +47,9 @@ export const SettingsPage = () => {
   const [privacySaving, setPrivacySaving] = useState(false);
 
   useEffect(() => {
-    if (showRequestsModal && loadFollowData) loadFollowData();
+    if (socialEnabled && showRequestsModal && loadFollowData) loadFollowData();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [showRequestsModal]);
+  }, [showRequestsModal, socialEnabled]);
 
   const answerRequest = async (userId, accept) => {
     setAnsweringId(userId);
@@ -190,7 +192,7 @@ export const SettingsPage = () => {
     }
     updateGranularPrivacy('phone', myPhoneSetting);
     updateGranularPrivacy('email', myEmailSetting);
-    updateGranularPrivacy('familyTree', myFamilySetting);
+    if (familyEnabled) updateGranularPrivacy('familyTree', myFamilySetting);
     setShowPrivacyModal(false);
   };
 
@@ -275,7 +277,7 @@ export const SettingsPage = () => {
             </button>
 
             {/* Action 1.5: Family Details */}
-            <button 
+            {familyEnabled && <button 
               onClick={() => navigate('/member/profile/family')}
               className="w-full flex items-center justify-between p-3.5 hover:bg-purple-50/30 transition-colors text-left group"
             >
@@ -289,7 +291,7 @@ export const SettingsPage = () => {
                 </div>
               </div>
               <ChevronRight size={16} className="text-slate-400 group-hover:text-purple-600 transition-colors" />
-            </button>
+            </button>}
 
             {/* Action 2: Professional Info */}
             <button 
@@ -384,6 +386,7 @@ export const SettingsPage = () => {
             </button>
 
             {/* Action: Follow Requests */}
+            {socialEnabled && <>
             <button
               onClick={() => setShowRequestsModal(true)}
               className="w-full flex items-center justify-between p-3.5 hover:bg-purple-50/30 transition-colors text-left group"
@@ -406,6 +409,7 @@ export const SettingsPage = () => {
                 <ChevronRight size={16} className="text-slate-400 group-hover:text-purple-600 transition-colors" />
               </div>
             </button>
+            </>}
 
             {/* Action: Blocked Users */}
             <button 
@@ -751,7 +755,7 @@ export const SettingsPage = () => {
       )}
 
       {/* Follow Requests Modal */}
-      {showRequestsModal && (
+      {socialEnabled && showRequestsModal && (
         <div className="fixed inset-0 z-[60] bg-black/40 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
           <div className="bg-white rounded-t-3xl sm:rounded-3xl w-full max-w-md p-5 sm:p-6 animate-slide-up shadow-xl border border-purple-100/30 max-h-[85vh] flex flex-col">
             <div className="flex items-center justify-between mb-4 shrink-0">

@@ -36,7 +36,7 @@ export const blockedModuleForPath = (path, settings = {}, referralProgramActive)
     return off(settings, 'directoryEnabled') || off(settings, 'memberDirectoryEnabled') ? 'Member Directory' : null;
   }
   if (under('/member/leadership')) return off(settings, 'leadershipEnabled') ? 'Leadership' : null;
-  if (under('/member/profile/family')) return off(settings, 'familyEnabled') ? 'Family Tree' : null;
+  if (under('/member/profile/family') || under('/member/profile/requests/family')) return off(settings, 'familyEnabled') ? 'Family Tree' : null;
   if (under('/member/referral')) {
     return off(settings, 'referralEnabled') || referralProgramActive === false ? 'Refer & Earn' : null;
   }

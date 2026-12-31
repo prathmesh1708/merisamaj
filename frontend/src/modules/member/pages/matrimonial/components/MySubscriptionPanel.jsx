@@ -96,12 +96,18 @@ export const MySubscriptionPanel = ({ refreshKey = 0 }) => {
     );
   }
 
-  const { current, limits = {}, usage = {}, history = [], totalSpent = 0 } = data || {};
+  const { current: subscription, freeOffer, limits = {}, usage = {}, history = [], totalSpent = 0 } = data || {};
+  const current = subscription || freeOffer;
+  const activeOffer = freeOffer?.state === 'active';
   // "My plans" keeps the current plan and plans still to come; expired, cancelled and
   // failed ones are under "Plan history"
   const isLive = (item) => item.isCurrent || LIVE_STATES.includes(item.state);
   const livePlans = history.filter(isLive);
   const pastPlans = history.filter(item => !isLive(item));
+  if (freeOffer) {
+    const plans = activeOffer ? livePlans : pastPlans;
+    plans.unshift({ ...freeOffer, isCurrent: activeOffer, durationInDays: freeOffer.totalDays, pricePaid: 0 });
+  }
   const daysPct = current ? Math.min(100, Math.round((current.daysUsed / current.totalDays) * 100)) : 0;
   const monthlyReset = `resets ${fmtDate(usage.monthlyResetAt)}`;
   // Each limit resets daily or monthly, as the member's plan says
@@ -120,7 +126,7 @@ export const MySubscriptionPanel = ({ refreshKey = 0 }) => {
                 <CalendarClock size={20} />
               </div>
               <div className="min-w-0">
-                <p className="text-[11px] font-black text-slate-400 uppercase tracking-wider">Time left</p>
+                <p className="text-[11px] font-black text-slate-400 uppercase tracking-wider">{freeOffer ? (activeOffer ? 'Free offer ? Time left' : 'Free offer expired') : 'Time left'}</p>
                 <p className="text-[20px] font-black text-slate-900 leading-tight">
                   {current.daysLeft} {current.daysLeft === 1 ? 'day' : 'days'}
                 </p>
@@ -128,7 +134,7 @@ export const MySubscriptionPanel = ({ refreshKey = 0 }) => {
             </div>
             <div className="text-right shrink-0">
               <p className="text-[11px] font-semibold text-slate-400">of {current.totalDays} days</p>
-              <p className="text-[11px] font-bold text-slate-600">Ends {fmtDate(current.endDate)}</p>
+              <p className="text-[11px] font-bold text-slate-600">{freeOffer && !activeOffer ? 'Ended' : 'Ends'} {fmtDate(current.endDate)}</p>
             </div>
           </div>
           <div className="h-2 bg-slate-100 rounded-full overflow-hidden mt-3.5">
@@ -146,7 +152,7 @@ export const MySubscriptionPanel = ({ refreshKey = 0 }) => {
               You cancelled this plan. You can keep using it until {fmtDate(current.endDate)}; it won't renew.
             </p>
           )}
-          {current.status !== 'cancelled' && current.daysLeft <= 7 && (
+          {!freeOffer && current.status !== 'cancelled' && current.daysLeft <= 7 && (
             <p className="mt-3 text-[11.5px] font-semibold text-amber-700 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2">
               Your plan ends soon. Renew to keep your premium features.
             </p>
@@ -204,7 +210,7 @@ export const MySubscriptionPanel = ({ refreshKey = 0 }) => {
 
         {livePlans.length === 0 ? (
           <p className="text-[11.5px] text-slate-400 text-center font-semibold py-3">
-            {history.length === 0 ? "You haven't bought a plan yet." : 'No active plan right now. Your earlier plans are in the history.'}
+            {pastPlans.length === 0 ? "You haven't bought a plan yet." : 'No active plan right now. Your earlier plans are in the history.'}
           </p>
         ) : (
           <div className="space-y-2">
@@ -268,7 +274,7 @@ const PlanRow = ({ item }) => {
         <p className="text-[10px] text-slate-400 font-medium mt-1 truncate">
           Bought {fmtDate(item.purchasedAt)} · Ref {item.paymentId}
         </p>
-      ) : free && (
+      ) : free && item.purchasedAt && (
         <p className="text-[10px] text-slate-400 font-medium mt-1 truncate">Given free on {fmtDate(item.purchasedAt)}</p>
       )}
     </div>

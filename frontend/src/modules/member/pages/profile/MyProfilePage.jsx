@@ -1,3 +1,4 @@
+import { useProfileSocial, useFamilyEnabled } from '../useProfileSocial';
 import { useState, useEffect, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate, useParams, useLocation } from 'react-router-dom';
@@ -108,8 +109,9 @@ const MyProfilePage = () => {
     requestSocialData,
     requestFollowData
   } = useData();
-  // Followers / following and announcement status load when a profile opens
-  useEffect(() => { requestFollowData?.(); requestSocialData?.(); }, [requestFollowData, requestSocialData]);
+  const socialEnabled = useProfileSocial(currentUser, requestFollowData, requestSocialData);
+  const familyEnabled = useFamilyEnabled(currentUser);
+
 
   const myId = currentUser?.id || currentUser?._id || 'u1';
   const isMe = !memberId || memberId === myId;
@@ -131,12 +133,12 @@ const MyProfilePage = () => {
       .then(res => { if (!cancelled) setPendingMemberCount(res.data?.counts?.pending || 0); })
       .catch(() => {});
 
-    axiosPrivate.get('/head/family-requests/stats')
+    if (familyEnabled) axiosPrivate.get('/head/family-requests/stats')
       .then(res => { if (!cancelled) setPendingFamilyCount(res.data?.data?.pendingRequests || 0); })
       .catch(() => {});
 
     return () => { cancelled = true; };
-  }, [canReviewHeadRequests]);
+  }, [canReviewHeadRequests, familyEnabled]);
 
   const [activeTab, setActiveTab] = useState('posts');
   const [profileReloadKey, setProfileReloadKey] = useState(0);
@@ -237,11 +239,11 @@ const MyProfilePage = () => {
       const targetSocialId = isMe ? '' : memberId;
 
       try {
-        const promises = [
+        const promises = socialEnabled ? [
           socialService.getProfileStats(targetSocialId),
           socialService.getUserHighlights(targetSocialId),
           socialService.getUserPosts(targetUserId)
-        ];
+        ] : [];
 
         if (memberId && !isMe) {
           promises.push(getMemberById(memberId));
@@ -251,17 +253,17 @@ const MyProfilePage = () => {
         if (!isMounted) return;
 
         // Result 0: Profile Stats
-        if (results[0].status === 'fulfilled' && results[0].value?.success) {
+        if (socialEnabled && results[0].status === 'fulfilled' && results[0].value?.success) {
           setProfileStats(results[0].value.data);
         }
 
         // Result 1: Highlights
-        if (results[1].status === 'fulfilled' && results[1].value?.success) {
+        if (socialEnabled && results[1].status === 'fulfilled' && results[1].value?.success) {
           setHighlights(results[1].value.data);
         }
 
         // Result 2: User Posts
-        if (results[2].status === 'fulfilled' && results[2].value?.success && results[2].value.data) {
+        if (socialEnabled && results[2].status === 'fulfilled' && results[2].value?.success && results[2].value.data) {
           const mapped = results[2].value.data.map(p => ({
             ...p,
             id: p._id || p.id,
@@ -273,8 +275,8 @@ const MyProfilePage = () => {
         }
 
         // Result 3: Detailed Member Profile (if viewing another user)
-        if (memberId && !isMe && results[3] && results[3].status === 'fulfilled') {
-          const memberRes = results[3].value;
+        if (memberId && !isMe && results.at(-1) && results.at(-1).status === 'fulfilled') {
+          const memberRes = results.at(-1).value;
           if (memberRes.success && memberRes.data) {
             const mapped = {
               ...memberRes.data,
@@ -299,10 +301,11 @@ const MyProfilePage = () => {
     return () => {
       isMounted = false;
     };
-  }, [memberId, isMe, myId, profileReloadKey]);
+  }, [memberId, isMe, myId, profileReloadKey, socialEnabled]);
 
   // Fetch Saved and Liked posts dynamically on tab switch
   useEffect(() => {
+    if (!socialEnabled) return;
     const loadTabContent = async () => {
       if (activeTab === 'saved' && isMe) {
         try {
@@ -339,7 +342,7 @@ const MyProfilePage = () => {
       }
     };
     loadTabContent();
-  }, [activeTab, isMe]);
+  }, [activeTab, isMe, socialEnabled]);
 
   const handleOpenHighlightSelection = async () => {
     setShowHighlightSelectionModal(true);
@@ -478,7 +481,7 @@ const MyProfilePage = () => {
     updateProfilePrivacy(myPrivacySetting);
     updateGranularPrivacy('phone', myPhoneSetting);
     updateGranularPrivacy('email', myEmailSetting);
-    updateGranularPrivacy('familyTree', myFamilySetting);
+    if (familyEnabled) updateGranularPrivacy('familyTree', myFamilySetting);
     setShowPrivacyModal(false);
   };
 
@@ -767,6 +770,7 @@ const MyProfilePage = () => {
               </div>
 
               {/* Follow count statistics bar */}
+              {socialEnabled && <>
               <div className="flex items-center justify-center gap-2 text-[12px] sm:text-[13px] font-extrabold text-slate-500 text-center whitespace-nowrap">
                 <button 
                   onClick={() => {
@@ -792,6 +796,7 @@ const MyProfilePage = () => {
                   </span> <span className="text-slate-400 font-semibold">following</span>
                 </button>
               </div>
+              </>}
             </div>
 
             {/* User credentials details */}
@@ -896,7 +901,7 @@ const MyProfilePage = () => {
           </div>
 
           {/* Action buttons (Follow/Message) for other user */}
-          {!isMe && !isMaritalRestricted && (
+          {socialEnabled && !isMe && !isMaritalRestricted && (
             <div className="flex gap-2.5 px-4.5 pb-4 pt-2 border-t border-purple-100/10 bg-slate-50/20">
               {isBlocked ? (
                 <button
@@ -970,7 +975,7 @@ const MyProfilePage = () => {
           )}
 
           {/* Pending follow requests (shown on my own profile) */}
-          {isMe && followRequests.length > 0 && (
+          {socialEnabled && isMe && followRequests.length > 0 && (
             <button
               onClick={() => navigate('/member/settings?open=follow-requests')}
               className="w-full flex items-center justify-between px-4.5 py-3 border-t border-purple-100/10 bg-purple-50/40 hover:bg-purple-50 transition-colors text-left"
@@ -1013,7 +1018,7 @@ const MyProfilePage = () => {
             </div>
             <h3 className="text-[15px] font-bold text-slate-800">This Profile is Private</h3>
             <p className="text-xs text-slate-500 mt-2 max-w-xs leading-relaxed">
-              Only accepted followers can view this member's posts and details.
+              {socialEnabled ? "Only accepted followers can view this member's posts and details." : 'This member has a private profile.'}
             </p>
           </div>
         ) : (
@@ -1060,8 +1065,8 @@ const MyProfilePage = () => {
               <div className="mx-3.5 sm:mx-0 grid grid-cols-2 gap-2 sm:gap-3">
                 {[
                   { label: 'Community Member Request', path: '/member/profile/requests/members', count: pendingMemberCount, icon: <Users size={21} />, iconClass: 'bg-purple-50 text-purple-600 group-hover:bg-purple-100/70' },
-                  { label: 'Family Request', path: '/member/profile/requests/family', count: pendingFamilyCount, icon: <Heart size={21} fill="currentColor" />, iconClass: 'bg-rose-50 text-rose-600 group-hover:bg-rose-100/70' }
-                ].map(item => (
+                  familyEnabled && { label: 'Family Request', path: '/member/profile/requests/family', count: pendingFamilyCount, icon: <Heart size={21} fill="currentColor" />, iconClass: 'bg-rose-50 text-rose-600 group-hover:bg-rose-100/70' }
+                ].filter(Boolean).map(item => (
                   <button
                     key={item.path}
                     type="button"
@@ -1087,7 +1092,8 @@ const MyProfilePage = () => {
               </div>
             )}
 
-            <div className="grid grid-cols-3 gap-3 mx-3.5 sm:mx-0">
+            <div className={socialEnabled ? `grid ${familyEnabled ? 'grid-cols-3' : 'grid-cols-2'} gap-3 mx-3.5 sm:mx-0` : 'mx-3.5 sm:mx-0'}>
+              {socialEnabled && <>
               {/* Card 1: Posts */}
               <motion.div 
                 whileHover={{ y: -4, scale: 1.02 }}
@@ -1125,9 +1131,10 @@ const MyProfilePage = () => {
                 </span>
                 <span className="text-[9px] font-bold text-slate-400 uppercase tracking-wider mt-2">Friends</span>
               </motion.div>
+              </>}
 
               {/* Card 3: Family */}
-              <motion.div 
+              {familyEnabled && <motion.div 
                 whileHover={isMe ? { y: -4, scale: 1.02 } : {}}
                 onClick={() => {
                   if (isMe) navigate('/member/profile/family');
@@ -1145,9 +1152,10 @@ const MyProfilePage = () => {
                   {showFamily ? (profileUser.familyMembers?.length || 0) : '🔒'}
                 </span>
                 <span className="text-[9px] font-bold text-slate-400 uppercase tracking-wider mt-2">Family</span>
-              </motion.div>
+              </motion.div>}
             </div>
 
+            {socialEnabled && <>
             {/* ─── HIGHLIGHTS SECTION ─── */}
             {(isMe || (highlights && highlights.length > 0)) && (
               <div className="bg-white rounded-3xl p-4 border border-purple-100/10 shadow-sm mx-3.5 sm:mx-0">
@@ -1288,9 +1296,10 @@ const MyProfilePage = () => {
                 </div>
               </div>
             )}
+            </>}
 
             {/* Details Tab Content (only when !isMe) */}
-            {activeTab === 'details' && !isMe && (
+            {(!socialEnabled || activeTab === 'details') && !isMe && (
               <div className="p-4 space-y-6 bg-white rounded-3xl border border-purple-100/10 shadow-sm mx-3.5 sm:mx-0">
                 {/* Section 1: Personal Information */}
                 <div className="space-y-2 text-left">
@@ -1450,7 +1459,7 @@ const MyProfilePage = () => {
               </div>
 
               {/* Granular Option: Family Tree */}
-              <div className="space-y-2">
+              {familyEnabled && <div className="space-y-2">
                 <label className="text-[11px] font-bold text-text-secondary uppercase">Family Tree Visibility</label>
                 <select
                   value={myFamilySetting}
@@ -1461,7 +1470,7 @@ const MyProfilePage = () => {
                   <option value="followers">Followers Only</option>
                   <option value="private">Only Me</option>
                 </select>
-              </div>
+              </div>}
             </div>
 
             <div className="flex gap-3 pt-4 border-t border-purple-100/20">
@@ -1484,7 +1493,7 @@ const MyProfilePage = () => {
       )}
 
       {/* Members List Modal (Followers / Following) */}
-      {membersListModalType && createPortal(
+      {socialEnabled && membersListModalType && createPortal(
         <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm" style={{ touchAction: 'none' }} onWheel={e => e.stopPropagation()} onTouchMove={e => e.stopPropagation()}>
           <div className="bg-white w-full max-w-md rounded-3xl p-5 shadow-2xl flex flex-col h-[80vh] max-h-[80vh] animate-scale-pop border border-purple-100/20" style={{ touchAction: 'auto' }}>
             <div className="flex items-center justify-between pb-3 border-b border-purple-100/20 shrink-0">
@@ -1644,7 +1653,7 @@ const MyProfilePage = () => {
       </AnimatePresence>
 
       {/* Highlight Selection Modal */}
-      {showHighlightSelectionModal && createPortal(
+      {socialEnabled && showHighlightSelectionModal && createPortal(
         <div className="fixed inset-0 z-[9999] bg-[#0c0c0c] flex flex-col animate-slide-up h-full w-full max-w-md mx-auto" style={{ touchAction: 'none' }} onWheel={e => e.stopPropagation()} onTouchMove={e => e.stopPropagation()}>
           {/* Header */}
           <div className="flex items-center justify-between px-4 h-14 shrink-0 border-b border-white/10">
@@ -1721,7 +1730,7 @@ const MyProfilePage = () => {
       )}
 
       {/* Highlight Creation Modal */}
-      {showHighlightCreationModal && createPortal(
+      {socialEnabled && showHighlightCreationModal && createPortal(
         <div className="fixed inset-0 z-[9999] bg-[#0c0c0c] flex flex-col animate-slide-up h-full w-full max-w-md mx-auto" style={{ touchAction: 'none' }} onWheel={e => e.stopPropagation()} onTouchMove={e => e.stopPropagation()}>
           {/* Header */}
           <div className="flex items-center justify-between px-4 h-14 shrink-0 border-b border-white/10">
@@ -1966,7 +1975,7 @@ const MyProfilePage = () => {
       )}
 
       {/* Active Highlight Viewer Modal */}
-      {activeHighlightView && createPortal(
+      {socialEnabled && activeHighlightView && createPortal(
         <div className="fixed inset-0 z-[9999] bg-black/90 flex flex-col items-center justify-center p-4 backdrop-blur-md animate-fade-in">
           <div className="bg-[#111] w-full max-w-sm rounded-3xl overflow-hidden shadow-2xl border border-white/10 flex flex-col max-h-[85vh] relative">
             <div className="flex items-center justify-between p-4 border-b border-white/10 bg-black/40">

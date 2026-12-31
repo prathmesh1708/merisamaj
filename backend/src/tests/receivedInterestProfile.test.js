@@ -1,6 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert');
-const { buildReceivedInterestProfile } = require('../middleware/matrimonialPrivacy');
+const { buildReceivedInterestProfile, buildRestrictedProfile } = require('../middleware/matrimonialPrivacy');
 
 const makeProfile = (privatePhoto) => ({
   _id: 'p1',
@@ -17,7 +17,7 @@ const makeProfile = (privatePhoto) => ({
 });
 
 test('a sender of a pending interest shows full details to the receiver', () => {
-  const out = buildReceivedInterestProfile(makeProfile(true), { canViewPhotos: true });
+  const out = buildReceivedInterestProfile(makeProfile(true));
   assert.strictEqual(out.isRestricted, false);
   assert.strictEqual(out.personal.gotra, 'Kashyap');
   assert.strictEqual(out.family.fatherName, 'Ram');
@@ -28,7 +28,7 @@ test('a sender of a pending interest shows full details to the receiver', () => 
 });
 
 test('contact details, address and date of birth stay hidden; the age is shown', () => {
-  const out = buildReceivedInterestProfile(makeProfile(true), { canViewPhotos: true });
+  const out = buildReceivedInterestProfile(makeProfile(true));
   assert.strictEqual(out.userId.phone, undefined);
   assert.strictEqual(out.userId.email, undefined);
   assert.strictEqual(out.location.address, undefined);
@@ -37,17 +37,17 @@ test('contact details, address and date of birth stay hidden; the age is shown',
   assert.strictEqual(out.personal.dateOfBirth, undefined);
 });
 
-test('photos follow the usual rules: private blurred, public clear only with the plan', () => {
-  const priv = buildReceivedInterestProfile(makeProfile(true), { canViewPhotos: true });
-  assert.strictEqual(priv.photoBlurred, true);
-  assert.deepStrictEqual(priv.photos.map(p => p.url), ['https://img/blur.jpg']);
-
-  const pubNoPlan = buildReceivedInterestProfile(makeProfile(false), { canViewPhotos: false });
-  assert.strictEqual(pubNoPlan.photoBlurred, true);
-  assert.strictEqual(pubNoPlan.photoLockedByPlan, true);
-  assert.ok(!JSON.stringify(pubNoPlan).includes('clear.jpg'), 'clear photo URL must not be sent');
-
-  const pubWithPlan = buildReceivedInterestProfile(makeProfile(false), { canViewPhotos: true });
-  assert.strictEqual(pubWithPlan.photoBlurred, false);
-  assert.deepStrictEqual(pubWithPlan.photos.map(p => p.url), ['https://img/clear.jpg']);
+test('pending recipients see only the clear primary photo on the card and profile', () => {
+  for (const privatePhoto of [true, false]) {
+    const profile = makeProfile(privatePhoto);
+    profile.photos.push({ url: 'extra.jpg', isPrimary: false });
+    const card = buildRestrictedProfile(profile, { receivedPendingInterest: true, canViewPhotos: false });
+    for (const out of [card, buildReceivedInterestProfile(profile)]) {
+      assert.strictEqual(out.photoBlurred, false);
+      assert.strictEqual(out.photoLockedByPlan, false);
+      assert.deepStrictEqual(out.photos.map(p => p.url), ['https://img/clear.jpg']);
+    }
+    const ordinary = buildRestrictedProfile(profile, { canViewPhotos: false });
+    assert.deepStrictEqual(ordinary.photos.map(p => p.url), ['https://img/blur.jpg']);
+  }
 });

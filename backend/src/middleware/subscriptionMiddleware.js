@@ -66,7 +66,7 @@ const getEffectiveFeatures = async (userId) => {
   if (freePlan?.features) {
     const features = withMatrimonialDefaults({ ...FREE_FALLBACK, ...freePlan.features }, { paid: false });
     features.allSubCommunitiesAccess = freePlan.features.allSubCommunitiesAccess === true;
-    return { features, subscription: null };
+    return { features, subscription: null, freePlan };
   }
 
   // No active subscription and no active Free (₹0) plan: require a subscription plan.

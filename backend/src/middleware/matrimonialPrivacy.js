@@ -61,9 +61,9 @@ const visibleNameOf = (profile) =>
  * @param {boolean} [options.canViewPhotos=true] - viewer's plan includes viewProfilePhotos
  * @returns {Object} - Restricted profile safe to send to client
  */
-const buildRestrictedProfile = (profile, { canViewPhotos = true } = {}) => {
+const buildRestrictedProfile = (profile, { canViewPhotos = true, receivedPendingInterest = false } = {}) => {
   const isPrivate = isPhotoPrivate(profile);
-  const blurPhoto = isPrivate || !canViewPhotos;
+  const blurPhoto = !receivedPendingInterest && (isPrivate || !canViewPhotos);
   const photo = primaryPhotoOf(profile);
   const owner = profile.userId && typeof profile.userId === 'object' ? profile.userId : null;
 
@@ -78,7 +78,7 @@ const buildRestrictedProfile = (profile, { canViewPhotos = true } = {}) => {
     photoPrivate: isPrivate,
     photoBlurred: blurPhoto,
     // true = the photo is blurred only because the viewer's plan has no photo access
-    photoLockedByPlan: !isPrivate && !canViewPhotos,
+    photoLockedByPlan: blurPhoto && !isPrivate,
     photos,
     photoCount: activePhotos(profile).length,
     // Owner's "Screenshot Protection" (watermark + no saving on viewers' screens)
@@ -175,14 +175,13 @@ const buildFullProfile = (profile, features = {}, { isOwner = false } = {}) => {
  * The owner sent THIS viewer an interest that is still pending (user's choice,
  * 2026-11-28): the viewer may check the sender is genuine before accepting, so they
  * get the full details, but
- *   - photos follow the usual rules (private → blurred; public → clear only with the
- *     plan's viewProfilePhotos), exactly as for any unconnected viewer;
+ *   - only the primary photo is shared, even for private profiles and free viewers;
  *   - contact details (account phone/email, street address) stay hidden until accepted;
  *   - the date of birth stays hidden (the age is shown, as for every viewer).
  */
-const buildReceivedInterestProfile = (profile, { canViewPhotos = true } = {}) => {
+const buildReceivedInterestProfile = (profile) => {
   const full = buildFullProfile(profile, { contactDetailsAccess: false });
-  const restricted = buildRestrictedProfile(profile, { canViewPhotos });
+  const restricted = buildRestrictedProfile(profile, { receivedPendingInterest: true });
   full.photos = restricted.photos;
   full.photoBlurred = restricted.photoBlurred;
   full.photoLockedByPlan = restricted.photoLockedByPlan;

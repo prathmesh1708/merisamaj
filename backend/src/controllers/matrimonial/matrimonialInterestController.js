@@ -335,10 +335,13 @@ const presentCounterpart = async (interest, accountField, profileField, canViewP
   const accountId = interest[accountField]?._id || interest[accountField];
   const profile = await MatrimonialProfile.findOne({ userId: accountId, isDeleted: false }).lean({ virtuals: true });
   const connected = interest.status === 'accepted';
-  if (!connected && profile) await ensureBlurredPhotos([profile], { includePublic: !canViewPhotos });
-  const out = { ...interest, [profileField]: profile ? buildProfileForViewer(profile, { isConnected: connected, canViewPhotos }) : null };
+  const incoming = accountField === 'senderId' && interest.status === 'pending';
+  if (!connected && !incoming && profile) await ensureBlurredPhotos([profile], { includePublic: !canViewPhotos });
+  const shown = !profile ? null : incoming
+    ? buildRestrictedProfile(profile, { receivedPendingInterest: true })
+    : buildProfileForViewer(profile, { isConnected: connected, canViewPhotos });
+  const out = { ...interest, [profileField]: shown };
   if (!connected) {
-    const shown = out[profileField];
     out[accountField] = { name: (profile && visibleNameOf(profile)) || 'Member', avatar: shown?.photos?.[0]?.url || null };
   }
   return out;

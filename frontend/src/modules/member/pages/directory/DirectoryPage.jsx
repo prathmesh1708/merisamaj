@@ -1,3 +1,4 @@
+import { useFamilyEnabled } from '../useProfileSocial';
 import { useState, useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { axiosPublic } from '../../../../core/api/axiosConfig';
@@ -71,7 +72,8 @@ const tileStyle = (cat, index) => {
 
 const DirectoryPage = () => {
   const navigate = useNavigate();
-  const { setMobileMenuOpen, getUnreadCountForModule, markModuleAsVisited } = useData();
+  const { currentUser, setMobileMenuOpen, getUnreadCountForModule, markModuleAsVisited } = useData();
+  const familyEnabled = useFamilyEnabled(currentUser);
 
   useEffect(() => {
     if (markModuleAsVisited) {
@@ -256,13 +258,13 @@ const DirectoryPage = () => {
           </div>
         </div>
         <div className="flex items-center gap-2">
-          <button
+          {familyEnabled && <button
             onClick={() => navigate('/member/profile/family')}
             className="text-xs font-bold text-white bg-white/15 backdrop-blur-sm px-3 py-1.5 rounded-full border border-white/25 flex items-center gap-1"
           >
             <Users size={13} />
             My Family
-          </button>
+          </button>}
           <button onClick={() => navigate('/member/notifications?module=community')} className="p-1 relative">
             <Bell size={22} className="text-white" />
             {getUnreadCountForModule('community') > 0 && (

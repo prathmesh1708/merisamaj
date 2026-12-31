@@ -473,12 +473,10 @@ exports.getUserProfile = async (req, res) => {
     // public/private setting decides (see middleware/matrimonialPrivacy.js).
     // Photos of public profiles also need the viewer's plan photo access
     const canViewPhotos = !!features.viewProfilePhotos || profileOwnerUserId.equals(viewerId);
-    if (!acceptedInterest) await ensureBlurredPhotos([profile], { includePublic: !canViewPhotos });
-    // They sent ME an interest that is still pending: full details so I can check they
-    // are genuine before accepting (photos and contact details stay as for strangers)
     const theySentMe = !acceptedInterest && pendingInterest && String(pendingInterest.senderId) === String(profileOwnerUserId);
+    if (!acceptedInterest && !theySentMe) await ensureBlurredPhotos([profile], { includePublic: !canViewPhotos });
     const profileData = theySentMe
-      ? buildReceivedInterestProfile(profile, { canViewPhotos })
+      ? buildReceivedInterestProfile(profile)
       : buildProfileForViewer(profile, { isConnected: !!acceptedInterest, features, canViewPhotos });
     // "Aadhaar Verified Details" (name, gender, full address) only once the interest
     // is accepted (user's choice, 2026-12-17); null = owner not Aadhaar-verified
