@@ -345,6 +345,20 @@ const VerificationStep = ({ isFaceVerified, setIsFaceVerified, isAadharVerified,
   const [aadhaarOtp, setAadhaarOtp] = useState(['', '', '', '', '', '']);
   const [aadhaarLoading, setAadhaarLoading] = useState(false);
   const [aadhaarError, setAadhaarError] = useState('');
+  const duplicateDialog = useRef(null);
+  const handleAadhaarError = (err, fallback) => {
+    const { status, data } = err?.response || {};
+    if (data?.code === 'AADHAAR_ALREADY_REGISTERED' ||
+        (status === 409 && data?.message === 'This Aadhaar is already verified on another account.')) {
+      setAadhaarStage('input');
+      setAadhaarNumber('');
+      setAadhaarOtp(['', '', '', '', '', '']);
+      setAadhaarError('This Aadhaar is already registered with another account.');
+      duplicateDialog.current?.showModal();
+      return;
+    }
+    setAadhaarError(data?.message || fallback);
+  };
   const [aadhaarResendIn, setAadhaarResendIn] = useState(0);
   const aadhaarOtpRefs = [useRef(null), useRef(null), useRef(null), useRef(null), useRef(null), useRef(null)];
 
@@ -382,7 +396,7 @@ const VerificationStep = ({ isFaceVerified, setIsFaceVerified, isAadharVerified,
       setTimeout(() => aadhaarOtpRefs[0].current?.focus(), 50);
     } catch (err) {
       if (err?.response?.data?.retryAfter) setAadhaarResendIn(err.response.data.retryAfter);
-      setAadhaarError(err?.response?.data?.message || 'Failed to send OTP. Try again.');
+      handleAadhaarError(err, 'Failed to send OTP. Try again.');
     } finally { setAadhaarLoading(false); }
   };
 
@@ -400,7 +414,7 @@ const VerificationStep = ({ isFaceVerified, setIsFaceVerified, isAadharVerified,
       setToastMessage('Aadhaar verified successfully! ✓');
       setTimeout(() => setToastMessage(''), 3000);
     } catch (err) {
-      setAadhaarError(err?.response?.data?.message || 'Invalid OTP. Please try again.');
+      handleAadhaarError(err, 'Invalid OTP. Please try again.');
     } finally { setAadhaarLoading(false); }
   };
 
@@ -599,6 +613,13 @@ const VerificationStep = ({ isFaceVerified, setIsFaceVerified, isAadharVerified,
           <div className="flex items-center gap-3">
             <div className="w-12 h-12 rounded-2xl bg-[#FFF3E8] flex items-center justify-center shrink-0 overflow-hidden">
               <AadhaarLogo />
+              <dialog ref={duplicateDialog} aria-labelledby="duplicate-aadhaar-title"
+                className="m-auto w-[90%] max-w-sm rounded-3xl bg-white p-6 shadow-xl backdrop:bg-slate-950/50">
+                <h2 id="duplicate-aadhaar-title" className="text-lg font-bold text-slate-900">Aadhaar already registered</h2>
+                <p className="mt-2 text-sm text-slate-600">This Aadhaar is already registered with another account. Please sign in using your original mobile number.</p>
+                <button type="button" onClick={() => duplicateDialog.current?.close()}
+                  className="mt-5 w-full rounded-xl bg-purple-700 py-3 font-bold text-white">OK</button>
+              </dialog>
             </div>
             <div>
               <p className="text-sm font-black text-slate-800">Aadhaar Verification</p>

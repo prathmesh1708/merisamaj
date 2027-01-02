@@ -22,6 +22,7 @@ export const matrimonialProfileService = {
   // params: the communities chosen on the visibility screen (myCommunity, subCommunities, otherScope, communities)
   getAvailableLocations:   (params)  => axiosPrivate.get(`${BASE}/profile/locations`, { params }),
   getPreferenceOptions:    ()        => axiosPrivate.get(`${BASE}/profile/preference-options`),
+  getAccountStatusPolicy: () => axiosPrivate.get(`${BASE}/profile/account-status`),
   setAccountStatus:        (status)  => axiosPrivate.put(`${BASE}/profile/account-status`, { status }),
   // Photos
   uploadPhotos:    (formData)   => axiosPrivate.post(`${BASE}/profile/photos/upload`, formData, {

@@ -1,3 +1,4 @@
+import ProfileManagerSelect from './ProfileManagerSelect';
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
@@ -89,6 +90,7 @@ const MatrimonialScreens = ({
     gender: normalizeGender(user?.gender),
     height: '',
     weight: '',
+    managedBy: '',
     maritalStatus: '',
     education: '',
     profession: '',
@@ -292,6 +294,7 @@ const MatrimonialScreens = ({
             gender: normalizeGender(p.personal?.gender || user?.gender),
             height: p.personal?.height || '',
             weight: p.personal?.weight || '',
+            managedBy: p.personal?.managedBy || '',
             maritalStatus: normalizeMarital(p.personal?.maritalStatus || user?.maritalStatus),
             education: p.education?.highestQualification || '',
             profession: p.education?.profession || '',
@@ -522,6 +525,7 @@ const MatrimonialScreens = ({
         gender: editForm.gender || undefined,
         height: editForm.height ? Number(editForm.height) : undefined,
         weight: editForm.weight ? Number(editForm.weight) : undefined,
+        managedBy: editForm.managedBy || null,
         maritalStatus: editForm.maritalStatus || undefined,
         community: editForm.community || undefined,
         gotra: editForm.gotra || undefined
@@ -615,6 +619,18 @@ const MatrimonialScreens = ({
     }
   };
 
+  const [allowProfileHiding, setAllowProfileHiding] = useState(false);
+  useEffect(() => {
+    if (currentScreen !== 'privacy') return;
+    let active = true;
+    matrimonialProfileService.getAccountStatusPolicy()
+      .then(res => {
+        if (active) setAllowProfileHiding(res.data?.data?.allowProfileHiding === true);
+      })
+      .catch(() => { if (active) setAllowProfileHiding(false); });
+    return () => { active = false; setAllowProfileHiding(false); };
+  }, [currentScreen]);
+
   const handleSavePrivacy = async () => {
     if (!myProfile) {
       showToast('Please save your profile details first.');
@@ -630,10 +646,14 @@ const MatrimonialScreens = ({
         }
       });
       setMyProfile(res.data?.data?.profile || null);
-      await matrimonialProfileService.setAccountStatus(privacySettings.accountStatus);
+      if (allowProfileHiding && privacySettings.accountStatus !== myProfile.status) {
+        const result = await matrimonialProfileService.setAccountStatus(privacySettings.accountStatus);
+        setMyProfile(prev => ({ ...prev, status: result.data.data.status }));
+      }
       showToast('Privacy & Security configurations saved! 🛡️');
       closeScreen();
     } catch (err) {
+      if (err.response?.data?.code === 'PROFILE_HIDING_DISABLED') setAllowProfileHiding(false);
       showToast(err.response?.data?.message || 'Could not update privacy settings');
     } finally {
       setSaving(false);
@@ -1901,6 +1921,7 @@ const MatrimonialScreens = ({
                 {editForm.maritalStatus && !MARITAL_OPTIONS.includes(editForm.maritalStatus) && <option value={editForm.maritalStatus}>{editForm.maritalStatus}</option>}
               </select>
             </div>
+            <ProfileManagerSelect value={editForm.managedBy} onChange={managedBy => setEditForm(prev => ({ ...prev, managedBy }))} />
           </div>
 
           {/* Religious & Community */}
@@ -2472,34 +2493,36 @@ const MatrimonialScreens = ({
               </label>
             </div>
 
-            <div className="pt-3 border-t border-slate-100">
-              <h4 className="text-[13px] font-bold text-slate-800 mb-0.5">Profile Visibility</h4>
-              <p className="text-[11px] text-slate-400 mb-2">Hide your profile from all matchmaking search &amp; discovery</p>
-              <div className="flex gap-2">
-                <button
-                  type="button"
-                  onClick={() => setPrivacySettings({ ...privacySettings, accountStatus: 'active' })}
-                  className={`flex-1 py-2 rounded-xl text-[12px] font-bold border transition-all ${
-                    privacySettings.accountStatus === 'active'
-                      ? 'bg-emerald-500 border-emerald-500 text-white'
-                      : 'bg-white border-slate-200 text-slate-600'
-                  }`}
-                >
-                  Active
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setPrivacySettings({ ...privacySettings, accountStatus: 'hidden' })}
-                  className={`flex-1 py-2 rounded-xl text-[12px] font-bold border transition-all ${
-                    privacySettings.accountStatus === 'hidden'
-                      ? 'bg-slate-700 border-slate-700 text-white'
-                      : 'bg-white border-slate-200 text-slate-600'
-                  }`}
-                >
-                  Hidden
-                </button>
+            {allowProfileHiding && (
+              <div className="pt-3 border-t border-slate-100">
+                <h4 className="text-[13px] font-bold text-slate-800 mb-0.5">Profile Visibility</h4>
+                <p className="text-[11px] text-slate-400 mb-2">Hide your profile from all matchmaking search &amp; discovery</p>
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setPrivacySettings({ ...privacySettings, accountStatus: 'active' })}
+                    className={`flex-1 py-2 rounded-xl text-[12px] font-bold border transition-all ${
+                      privacySettings.accountStatus === 'active'
+                        ? 'bg-emerald-500 border-emerald-500 text-white'
+                        : 'bg-white border-slate-200 text-slate-600'
+                    }`}
+                  >
+                    Active
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPrivacySettings({ ...privacySettings, accountStatus: 'hidden' })}
+                    className={`flex-1 py-2 rounded-xl text-[12px] font-bold border transition-all ${
+                      privacySettings.accountStatus === 'hidden'
+                        ? 'bg-slate-700 border-slate-700 text-white'
+                        : 'bg-white border-slate-200 text-slate-600'
+                    }`}
+                  >
+                    Hidden
+                  </button>
+                </div>
               </div>
-            </div>
+            )}
           </div>
 
           <button

@@ -15,8 +15,7 @@ const UserSubscription = require('../models/UserSubscription');
  *     visibility is "all_members" / "public". Community-specific exposure
  *     switches do not override this subscriber entitlement.
  *   - Other sub-communities of the viewer's own community: allowed by the member's
- *     active matrimonial subscription with allSubCommunitiesAccess, or for everyone
- *     when the admin switched that feature on in the Free plan.
+ *     active matrimonial subscription with allSubCommunitiesAccess, or through an eligible free plan.
  */
 const idOf = (v) => (v ? String(v._id || v) : null);
 
@@ -39,15 +38,25 @@ const canSeeSiblingSubCommunities = async (viewer, reqCommunityId) => {
 const eligibleSiblingProfileUserIds = async (ids, targetSubCommunity = '') => {
   if (!ids.length) return [];
   const now = new Date();
-  // Owners whose plan includes "All Sub-Communities Access": everyone when the admin
-  // switched it on in the Free plan, else those with a live paid plan that includes it.
-  const { freePlanGrantsAllSubCommunities } = require('../middleware/subscriptionMiddleware');
-  const activePlans = await freePlanGrantsAllSubCommunities()
-    ? ids
-    : await UserSubscription.find({
+  const { getFreeMatrimonialPlan } = require('../middleware/subscriptionMiddleware');
+  const plan = await getFreeMatrimonialPlan();
+  const freeAccess = plan?.features?.allSubCommunitiesAccess === true;
+  let activePlans = ids;
+  if (!freeAccess || plan.durationInDays > 0) {
+    activePlans = await UserSubscription.find({
       userId: { $in: ids }, planType: { $ne: 'app' }, status: { $in: ['active', 'grace'] }, endDate: { $gte: now },
       'featuresSnapshot.allSubCommunitiesAccess': true
     }).distinct('userId');
+    if (freeAccess) {
+      // Check the same trial dates for all owners in one query.
+      const { freeOfferFor } = require('../services/freeOffer');
+      const owners = await MatrimonialProfile.find({ userId: { $in: ids }, isDeleted: false })
+        .select('userId createdAt').lean();
+      for (const owner of owners) {
+        if (freeOfferFor(plan, owner.createdAt, now)?.state === 'active') activePlans.push(owner.userId);
+      }
+    }
+  }
   if (!activePlans.length) return [];
   const targetSub = String(targetSubCommunity || '').trim();
   const escapeRegex = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');

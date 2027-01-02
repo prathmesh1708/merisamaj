@@ -413,6 +413,16 @@ userSchema.index(
   { unique: true, name: 'uniq_user_referral_code', partialFilterExpression: { referralCode: { $type: 'string', $gt: '' } } }
 );
 
+// Concurrent OTP confirmations must never link one Aadhaar to two accounts.
+userSchema.index(
+  { aadhaarHash: 1, isAadharVerified: 1 },
+  {
+    unique: true,
+    name: 'uniq_verified_aadhaar',
+    partialFilterExpression: { isAadharVerified: true, aadhaarHash: { $type: 'string', $gt: '' } }
+  }
+);
+
 // Password Hash Middleware
 userSchema.pre('save', async function (next) {
   if (!this.isModified('password')) return next();

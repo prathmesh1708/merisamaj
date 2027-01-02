@@ -40,33 +40,48 @@ const getActiveSubscription = async (userId, planType = 'matrimonial') => {
   return subs[0] || null;
 };
 
+// Check history only when there is no current entitlement. Never count pending payments.
+const hasExpiredPaidPlan = async (userId, subscription) => !subscription && !!(await UserSubscription.exists({
+  userId, ...planTypeFilter(), pricePaid: { $gt: 0 },
+  status: { $in: ['active', 'grace', 'cancelled', 'expired'] },
+  endDate: { $lt: new Date() }
+}));
+
+const planBlockMessage = async (userId, subscription, fallback) =>
+  await hasExpiredPaidPlan(userId, subscription)
+    ? 'Your matrimonial plan has expired. Please renew your plan to continue.'
+    : fallback;
+
 // The Free matrimonial plan as the Admin configured it (active, price 0), or null.
 const getFreeMatrimonialPlan = () =>
   SubscriptionPlan.findOne({ isActive: true, price: 0, planType: { $ne: 'app' } }).sort({ displayOrder: 1 }).lean();
 
-// "All Sub-Communities Access" switched on in the Free plan is free for everyone, paid
-// or not (the admin page says "Anything you switch on here is free for everyone").
-const freePlanGrantsAllSubCommunities = async () =>
-  (await getFreeMatrimonialPlan())?.features?.allSubCommunitiesAccess === true;
+const { freeOfferFor } = require('../services/freeOffer');
 
-// ─── Get effective features (subscription snapshot or free defaults) ──────────
 const getEffectiveFeatures = async (userId) => {
-  const sub = await getActiveSubscription(userId);
+  const [sub, freePlan] = await Promise.all([getActiveSubscription(userId), getFreeMatrimonialPlan()]);
+  const timed = freePlan?.durationInDays > 0;
+  let freeOffer = null;
+  if (timed && (!sub || freePlan.features?.allSubCommunitiesAccess)) {
+    const profile = await require('../models/MatrimonialProfile')
+      .findOne({ userId, isDeleted: false }).select('createdAt').lean();
+    freeOffer = freeOfferFor(freePlan, profile?.createdAt, new Date());
+  }
+  const eligible = !timed || freeOffer?.state === 'active';
   if (sub) {
     const features = withMatrimonialDefaults(sub.featuresSnapshot || {}, { paid: true });
     // From the subscription's package snapshot (not once cancelled), or from the Free
     // plan when the admin made it free for everyone.
     features.allSubCommunitiesAccess = (sub.status !== 'cancelled' && sub.featuresSnapshot?.allSubCommunitiesAccess === true)
-      || await freePlanGrantsAllSubCommunities();
+      || (eligible && freePlan?.features?.allSubCommunitiesAccess === true);
     return { features, subscription: sub };
   }
 
   // No paid plan: use the Free plan exactly as the Admin configured it (active, price 0).
-  const freePlan = await getFreeMatrimonialPlan();
-  if (freePlan?.features) {
+  if (eligible && freePlan?.features) {
     const features = withMatrimonialDefaults({ ...FREE_FALLBACK, ...freePlan.features }, { paid: false });
     features.allSubCommunitiesAccess = freePlan.features.allSubCommunitiesAccess === true;
-    return { features, subscription: null, freePlan };
+    return { features, subscription: null, freeOffer };
   }
 
   // No active subscription and no active Free (₹0) plan: require a subscription plan.
@@ -75,7 +90,7 @@ const getEffectiveFeatures = async (userId) => {
       ...FREE_FALLBACK,
       ...LIMIT_PERIOD_DEFAULTS
     },
-    subscription: null
+    subscription: null, freeOffer
   };
 };
 
@@ -87,28 +102,15 @@ const getEffectiveFeatures = async (userId) => {
  */
 const checkFeature = (featureName) => async (req, res, next) => {
   try {
-    const { features } = await getEffectiveFeatures(req.user._id);
+    const { features, subscription } = await getEffectiveFeatures(req.user._id);
     const value = features[featureName];
 
-    // Boolean feature: must be true
-    if (typeof value === 'boolean') {
-      if (!value) {
-        return res.status(403).json({
-          status:  'error',
-          code:    'PREMIUM_REQUIRED',
-          feature: featureName,
-          message: `This feature requires a Premium subscription. Please upgrade your plan.`
-        });
-      }
-    }
-
-    // Numeric feature: 0 means disabled; -1 means unlimited
-    if (typeof value === 'number' && value === 0) {
+    if (value === false || value === 0) {
       return res.status(403).json({
-        status:  'error',
-        code:    'PREMIUM_REQUIRED',
+        status: 'error',
+        code: 'PREMIUM_REQUIRED',
         feature: featureName,
-        message: `This feature requires a Premium subscription. Please upgrade your plan.`
+        message: await planBlockMessage(req.user._id, subscription, 'This feature requires a Premium subscription. Please upgrade your plan.')
       });
     }
 
@@ -128,6 +130,12 @@ const checkInterestLimit = async (req, res, next) => {
   try {
     const { features, subscription } = await getEffectiveFeatures(req.user._id);
     const limit = features.interestLimit;
+    if (limit === 0) {
+      return res.status(403).json({
+        status: 'error', code: 'INTEREST_LIMIT_REACHED', limit,
+        message: await planBlockMessage(req.user._id, subscription, 'Upgrade your plan to send interests.')
+      });
+    }
 
     if (limit === -1) {
       req.userFeatures = features;
@@ -143,7 +151,7 @@ const checkInterestLimit = async (req, res, next) => {
       return res.status(403).json({
         status:  'error',
         code:    'INTEREST_LIMIT_REACHED',
-        message: `You've reached your ${period === 'day' ? 'daily' : 'monthly'} interest limit of ${limit}. Upgrade to Premium for unlimited interests.`,
+        message: await planBlockMessage(req.user._id, subscription, `You've reached your ${period === 'day' ? 'daily' : 'monthly'} interest limit of ${limit}. Upgrade to Premium for unlimited interests.`),
         used,
         limit
       });
@@ -198,4 +206,4 @@ const requireAppPermission = (key) => async (req, res, next) => {
   }
 };
 
-module.exports = { checkFeature, checkInterestLimit, attachSubscription, getActiveSubscription, getEffectiveFeatures, freePlanGrantsAllSubCommunities, planTypeFilter, requireAppPermission };
+module.exports = { hasExpiredPaidPlan, planBlockMessage, checkFeature, checkInterestLimit, attachSubscription, getActiveSubscription, getEffectiveFeatures, getFreeMatrimonialPlan, planTypeFilter, requireAppPermission };

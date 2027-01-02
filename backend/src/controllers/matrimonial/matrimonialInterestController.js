@@ -16,20 +16,20 @@ const {
   notifyInterestRejected
 } = require('../../services/notificationService');
 const { sendPushNotification } = require('../../services/pushNotificationService');
-const { getEffectiveFeatures } = require('../../middleware/subscriptionMiddleware');
+const { getEffectiveFeatures, planBlockMessage } = require('../../middleware/subscriptionMiddleware');
 
 // Super Interests have their own monthly quota (plan feature superInterestsPerMonth: 0 = none, -1 = unlimited)
 const checkSuperInterestQuota = async (userId) => {
-  const { features } = await getEffectiveFeatures(userId);
+  const { features, subscription } = await getEffectiveFeatures(userId);
   const limit = Number(features.superInterestsPerMonth) || 0;
   if (limit === 0) {
-    return { ok: false, code: 'SUPER_INTEREST_NOT_IN_PLAN', message: 'Super Interest is not included in your plan. Upgrade to send one.' };
+    return { ok: false, code: 'SUPER_INTEREST_NOT_IN_PLAN', message: await planBlockMessage(userId, subscription, 'Super Interest is not included in your plan. Upgrade to send one.') };
   }
   if (limit === -1) return { ok: true };
   const period = features.superInterestPeriod === 'day' ? 'day' : 'month';
   const used = await countSuperInterests(userId, period);
   if (used >= limit) {
-    return { ok: false, code: 'SUPER_INTEREST_LIMIT_REACHED', message: `You have used all ${limit} Super Interests for ${period === 'day' ? 'today' : 'this month'}.`, used, limit };
+    return { ok: false, code: 'SUPER_INTEREST_LIMIT_REACHED', message: await planBlockMessage(userId, subscription, `You have used all ${limit} Super Interests for ${period === 'day' ? 'today' : 'this month'}.`), used, limit };
   }
   return { ok: true };
 };

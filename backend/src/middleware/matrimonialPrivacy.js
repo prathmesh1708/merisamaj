@@ -86,6 +86,7 @@ const buildRestrictedProfile = (profile, { canViewPhotos = true, receivedPending
     // Manglik status is an explicit matchmaking detail; make it available on cards
     // even when the rest of the profile is privacy-restricted.
     personal: {
+      managedBy: profile.personal?.managedBy,
       ...(isPrivate ? { fullName: profile.personal?.fullName } : {})
     },
     horoscope: { manglik: profile.horoscope?.manglik || "Don't Know" },

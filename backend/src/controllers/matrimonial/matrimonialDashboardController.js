@@ -55,7 +55,7 @@ exports.getDashboard = async (req, res) => {
     ]);
 
     const interests = interestStats[0] || { sent: 0, received: 0, accepted: 0, pending: 0, rejected: 0 };
-    const { features: effectiveFeatures, subscription } = effective;
+    const { features: effectiveFeatures, subscription, freeOffer } = effective;
 
     // ─── Build Response ────────────────────────────────────────────────────────
     const dashboard = {
@@ -64,10 +64,11 @@ exports.getDashboard = async (req, res) => {
       maritalLifecycle:  myProfile?.maritalLifecycle || 'single',
       subscription: {
         isPremium:  !!subscription,
-        plan:       subscription?.planName || 'Free',
-        expiresOn:  subscription?.endDate || null,
-        status:     subscription?.status  || 'free',
-        daysLeft:   subscription ? Math.ceil((subscription.endDate - now) / (1000 * 60 * 60 * 24)) : 0,
+        hasExpiredPaidPlan: await require('../../middleware/subscriptionMiddleware').hasExpiredPaidPlan(userId, subscription),
+        plan:       subscription?.planName || (freeOffer?.state === 'expired' ? 'Basic' : 'Free'),
+        expiresOn:  subscription?.endDate || freeOffer?.endDate || null,
+        status:     subscription?.status || (freeOffer?.state === 'expired' ? 'expired' : 'free'),
+        daysLeft:   subscription ? Math.ceil((subscription.endDate - now) / (1000 * 60 * 60 * 24)) : freeOffer?.daysLeft || 0,
         // What the member's current plan (paid or Free) unlocks; the app hides anything not included.
         features: effectiveFeatures || {},
         canSeeOtherCommunities: !!effectiveFeatures?.crossCommunityVisibility,
@@ -402,8 +403,10 @@ const getRecommendations = async (userId, myProfile, subscription, filters = {},
   await ensureBlurredPhotos(shown.filter(p => !isConnectedTo(p)), { includePublic: !canViewPhotos, waitMs: 2500 });
   const build = (p) => withTier(p, buildProfileForViewer(p, { isConnected: isConnectedTo(p), canViewPhotos }));
 
-  // Alphabetical by the name the card shows; cards with a hidden name come last
-  const byShownName = (a, b) => {
+  // Gold badge first, then visible names A-Z within each tier. Hidden names stay last in their tier.
+  const byPremiumThenName = (a, b) => {
+    const tier = Number(Boolean(b.isPremium)) - Number(Boolean(a.isPremium));
+    if (tier) return tier;
     const x = String(a.personal?.fullName || '').trim();
     const y = String(b.personal?.fullName || '').trim();
     if (!x || !y) return (x ? 0 : 1) - (y ? 0 : 1);
@@ -411,7 +414,7 @@ const getRecommendations = async (userId, myProfile, subscription, filters = {},
   };
 
   return {
-    allMatches:     lists.allMatches.map(build).sort(byShownName),
+    allMatches:     lists.allMatches.map(build).sort(byPremiumThenName),
     recommendedMatches: top.map(({ profile, result }) => ({ ...build(profile), ...result })),
     newMembers:     lists.newMembers.map(build),
     recentlyActive: lists.recentlyActive.map(build),

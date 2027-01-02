@@ -1,4 +1,6 @@
-import React from 'react';
+import React, { useState } from 'react';
+import CenterAlertModal from './CenterAlertModal';
+import { useMatrimonial } from '../MatrimonialContext';
 import { useNavigate } from 'react-router-dom';
 import { Lock, Crown } from 'lucide-react';
 
@@ -8,8 +10,13 @@ import { Lock, Crown } from 'lucide-react';
  */
 const PlanLockScreen = ({ title, description, compact = false }) => {
   const navigate = useNavigate();
+  const { dashboard } = useMatrimonial();
+  const [acknowledged, setAcknowledged] = useState(false);
   return (
     <div className={`flex flex-col items-center justify-center text-center px-6 ${compact ? 'py-10' : 'py-16'}`}>
+      {dashboard?.subscription?.hasExpiredPaidPlan && !acknowledged && (
+        <CenterAlertModal message="Your matrimonial plan has expired. Please renew your plan to continue." onClose={() => setAcknowledged(true)} />
+      )}
       <div className="w-16 h-16 rounded-full bg-gradient-to-br from-rose-100 to-amber-100 flex items-center justify-center mb-4 shadow-sm">
         <Lock size={26} className="text-rose-500" />
       </div>

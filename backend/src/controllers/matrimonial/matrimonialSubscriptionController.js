@@ -2,8 +2,6 @@
  * matrimonialSubscriptionController.js
  * Manages subscription plans, purchases, and verification.
  */
-const MatrimonialProfile = require('../../models/MatrimonialProfile');
-const { freeOfferFor } = require('../../services/freeOffer');
 const SubscriptionPlan   = require('../../models/SubscriptionPlan');
 const UserSubscription   = require('../../models/UserSubscription');
 const { initiatePayment, verifyPayment, processManualPayment } = require('../../services/paymentService');
@@ -130,14 +128,10 @@ exports.getSubscriptionOverview = async (req, res) => {
     const now = new Date();
     const DAY = 24 * 60 * 60 * 1000;
 
-    const [{ features, subscription, freePlan }, purchases] = await Promise.all([
+    const [{ features, subscription, freeOffer = null }, purchases] = await Promise.all([
       getEffectiveFeatures(req.user._id),
       UserSubscription.find({ userId: req.user._id, planType: { $ne: 'app' } }).sort({ createdAt: -1 }).lean()
     ]);
-    const profile = freePlan?.durationInDays > 0
-      ? await MatrimonialProfile.findOne({ userId: req.user._id, isDeleted: false }).select('createdAt').lean()
-      : null;
-    const freeOffer = freeOfferFor(freePlan, profile?.createdAt, now);
     // Counted over each limit's own period (day or month) from the member's plan
     const usage = await getUsage(req.user._id, features);
 

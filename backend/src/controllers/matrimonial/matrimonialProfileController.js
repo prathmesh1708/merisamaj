@@ -281,7 +281,14 @@ exports.getUserProfile = async (req, res) => {
     }
 
     // ─── Cross-community Privacy Check (bypassed by a plan with crossCommunityVisibility) ──
-    const { features } = await getEffectiveFeatures(viewerId);
+    const { features, freeOffer } = await getEffectiveFeatures(viewerId);
+    // A visit recorded during the trial must not unlock details after expiry.
+    if (freeOffer?.state === 'expired' && !profileOwnerUserId.equals(viewerId)) {
+      return res.status(403).json({
+        status: 'error', code: 'PROFILE_VIEW_LIMIT', limit: 0,
+        message: 'Your free trial has ended. Choose a paid plan to view full profiles.'
+      });
+    }
     // Same community = same real community on both members' accounts (as the lists use).
     const { sameCommunity, canAccessSiblingProfile } = require('../../utils/matrimonialCommunityScope');
     const isCrossCommunity = !(await sameCommunity(req.user, req.communityId, profileOwnerUserId));
@@ -927,6 +934,20 @@ exports.getAvailableLocations = async (req, res) => {
 };
 
 // ─── Self-Service Account Status (active/hidden only — not the full admin enum) ──
+const allowsProfileHiding = async () => {
+  const settings = await MatrimonialSettings.findOne().select('allowProfileHiding').lean();
+  return settings?.allowProfileHiding !== false;
+};
+
+exports.getAccountStatusPolicy = async (req, res, next) => {
+  try {
+    res.set('Cache-Control', 'no-store');
+    res.json({ status: 'success', data: { allowProfileHiding: await allowsProfileHiding() } });
+  } catch (err) {
+    next(err);
+  }
+};
+
 exports.setAccountStatus = async (req, res) => {
   try {
     const { status } = req.body;
@@ -937,6 +958,12 @@ exports.setAccountStatus = async (req, res) => {
     if (!profile) return res.status(404).json({ status: 'error', message: 'Profile not found.' });
     if (['married', 'suspended', 'deleted'].includes(profile.status)) {
       return res.status(400).json({ status: 'error', message: `Cannot change status while profile is ${profile.status}.` });
+    }
+    if (status === 'hidden' && !(await allowsProfileHiding())) {
+      return res.status(403).json({
+        status: 'error', code: 'PROFILE_HIDING_DISABLED',
+        message: 'The administrator has disabled profile hiding.'
+      });
     }
     profile.status = status;
     profile.updatedBy = req.user._id;

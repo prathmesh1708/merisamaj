@@ -271,7 +271,7 @@ const MatrimonialHomePage = () => {
       const res = await matrimonialChatService.openConversation(profileId);
       navigate(`/member/matrimonial/chat/${res.data.data.conversation._id}`);
     } catch (err) {
-      showToast('Cannot open chat. Make sure interest is accepted.');
+      showToast(err.response?.data?.message || 'Cannot open chat. Make sure interest is accepted.');
     }
   };
 
@@ -297,7 +297,10 @@ const MatrimonialHomePage = () => {
   // Matrimony Subscription state helpers
   const sub = currentUser?.matrimonySubscription;
   // A cancelled plan is still paid for until its end date, so it still counts.
-  const isCurrentlySubscribed = !!sub && (sub.status === 'active' || sub.status === 'cancelled');
+  const expiresOn = dashboard?.subscription?.expiresOn || sub?.endDate || sub?.expiresOn;
+  const isCurrentlySubscribed = !!sub && !dashboard?.subscription?.hasExpiredPaidPlan
+    && ['active', 'grace', 'cancelled'].includes(sub.status)
+    && (!expiresOn || new Date(expiresOn).getTime() >= Date.now());
   const isCombo = isCurrentlySubscribed && sub.plan === 'Combo';
 
   // The "Premium Plans" promo card only makes sense while the admin has at least one
@@ -409,6 +412,12 @@ const MatrimonialHomePage = () => {
   useEffect(() => {
     if (currentSubView === 'visits') fetchVisitors?.();
   }, [currentSubView]); // eslint-disable-line react-hooks/exhaustive-deps
+  const expiredVisitorAccess = currentSubView === 'visits' && visitsTab === 'visitors'
+    && dashboard?.subscription?.hasExpiredPaidPlan && planFeatures?.visitorHistory === false;
+  useEffect(() => {
+    if (expiredVisitorAccess) setToastMessage('Your matrimonial plan has expired. Please renew your plan to continue.');
+  }, [expiredVisitorAccess]);
+
   const contactsTab = nav.list || 'viewed-my'; // 'viewed-my' | 'contacts-i-viewed'
   // Contact Views data (null = loading): who viewed my contact / contacts I viewed
   const [contactViewsOfMe, setContactViewsOfMe] = useState(null);   // { items, total, locked }
@@ -590,7 +599,7 @@ const MatrimonialHomePage = () => {
   // Deduplicates profiles and falls back gracefully.
   const feedProfiles = useMemo(() => {
     const recs = dashboard?.recommendations;
-    // allMatches = every match, already in alphabetical order; the other lists are
+    // allMatches = every match, premium first and alphabetical within each tier; the other lists are
     // only used with a server that doesn't send it yet
     const combined = recs?.allMatches || [
       ...(recs?.recommendedMatches || []),
@@ -631,6 +640,7 @@ const MatrimonialHomePage = () => {
         manglikStatus: profile.horoscope?.manglik || "Don't Know",
         profession: profile.education?.profession || profile.education?.occupation || '',
         income: profile.education?.annualIncome || '',
+        managedBy: profile.personal?.managedBy,
         education: profile.education?.highestQualification || '',
         diet: profile.lifestyle?.diet || '',
         avatar: (profile.photos || []).find(p => p.isPrimary)?.url || (profile.photos && profile.photos[0]?.url) || profile.avatar || null,
@@ -719,13 +729,20 @@ const MatrimonialHomePage = () => {
     feedShownMemory.key = serverFilterKey;
     feedShownMemory.count = feedShown;
   }, [serverFilterKey, feedShown]);
-  // Very old phones without IntersectionObserver simply get the whole list
-  const canBatchFeed = typeof IntersectionObserver !== 'undefined';
   const visibleFeed = useMemo(
-    () => (canBatchFeed ? filteredFeed.slice(0, feedShown) : filteredFeed), [canBatchFeed, filteredFeed, feedShown]);
+    () => filteredFeed.slice(0, feedShown), [filteredFeed, feedShown]);
   const hasMoreFeed = visibleFeed.length < filteredFeed.length;
   const feedScrollRef = useRef(null);
-  const feedEndRef = useRef(null);
+  const showMoreFeed = useCallback(() => {
+    // Multiple scroll events before the next render should reveal only one batch.
+    setFeedShown(feedShown + FEED_BATCH);
+  }, [feedShown]);
+  const checkFeedPosition = useCallback(() => {
+    const list = feedScrollRef.current;
+    if (!hasMoreFeed || !list || !list.clientHeight) return;
+    const remaining = list.scrollHeight - list.scrollTop - list.clientHeight;
+    if (remaining <= Math.max(1600, list.clientHeight * 3)) showMoreFeed();
+  }, [hasMoreFeed, showMoreFeed]);
   // New filters: the new results start from the top (and from the first batch)
   const feedFirstKeyRef = useRef(serverFilterKey);
   useEffect(() => {
@@ -735,17 +752,10 @@ const MatrimonialHomePage = () => {
     // still in view and would load the next batch straight away
     feedScrollRef.current?.scrollTo({ top: 0, behavior: 'instant' });
   }, [serverFilterKey]);
+  // Recheck after returning to matches or removing cards without scrolling.
   useEffect(() => {
-    const end = feedEndRef.current;
-    if (!end || !hasMoreFeed) return undefined;
-    // Adds the next batch while the member is still about two cards away from the end
-    let active = true; // a signal still queued after new filters reset the list is ignored
-    const observer = new IntersectionObserver((entries) => {
-      if (active && entries.some(e => e.isIntersecting)) setFeedShown(n => n + FEED_BATCH);
-    }, { root: feedScrollRef.current, rootMargin: '0px 0px 1200px 0px' });
-    observer.observe(end);
-    return () => { active = false; observer.disconnect(); };
-  }, [hasMoreFeed, feedShown, activeBottomTab, currentSubView]);
+    checkFeedPosition();
+  }, [checkFeedPosition, visibleFeed.length, activeBottomTab, currentSubView, serverFilterKey]);
   const activeFilterCount = [
     selectedMaritalStatus !== 'All', selectedDiet !== 'All', selectedDisability !== 'Any',
     verifiedOnlyFilter, withPhotoOnlyFilter, aadhaarOnlyFilter,
@@ -970,7 +980,7 @@ const MatrimonialHomePage = () => {
           {renderMatrimonialSubTabs()}
 
           {/* Scrollable feed */}
-          <div ref={feedScrollRef} className="flex-1 overflow-y-auto pb-24 bg-slate-50 flex flex-col">
+          <div ref={feedScrollRef} onScroll={checkFeedPosition} className="flex-1 overflow-y-auto pb-24 bg-slate-50 flex flex-col">
             <div className="px-4 py-3 bg-white border-b border-slate-100/80 flex items-center gap-2 overflow-x-auto scrollbar-hide shrink-0 font-sans">
               <button
                 onClick={() => nav.push({ sheet: 'filter' })}
@@ -1212,6 +1222,11 @@ const MatrimonialHomePage = () => {
                         />
                         </PhotoGuard>
                         
+                        <span className="absolute top-4 left-4 z-20 pointer-events-none inline-flex min-w-7 h-7 items-center justify-center rounded-full bg-black/65 px-2 text-xs font-bold tabular-nums text-white ring-1 ring-white/30">
+                          <span className="sr-only">Profile </span>{feedIndex + 1}
+                          <span className="sr-only"> of {filteredFeed.length}</span>
+                        </span>
+
                         <div className="absolute top-4 right-4 flex flex-col items-end gap-2 pointer-events-none z-10">
                           {/* Premium profile: big golden tick */}
                           {profile.isPremium && (
@@ -1308,6 +1323,11 @@ const MatrimonialHomePage = () => {
                           <p className="text-white/70 text-[12px] font-semibold mt-1.5 leading-none">
                             {profile.education}
                           </p>
+                          {profile.managedBy && (
+                            <p className="mt-1.5 text-[12px] font-semibold leading-tight text-white/90">
+                              Profile managed by {profile.managedBy}
+                            </p>
+                          )}
                         </div>
 
                         <div className="relative z-10 py-4 px-4 flex justify-around items-center select-none bg-transparent">
@@ -1398,9 +1418,13 @@ const MatrimonialHomePage = () => {
                   );
                 })}
                 {hasMoreFeed && (
-                  <div ref={feedEndRef} className="flex justify-center py-4" aria-hidden="true">
-                    <span className="w-6 h-6 rounded-full border-2 border-rose-300 border-t-transparent animate-spin" />
-                  </div>
+                  <button
+                    type="button"
+                    onClick={showMoreFeed}
+                    className="w-full rounded-full bg-rose-50 py-3 text-sm font-bold text-rose-700"
+                  >
+                    Show more profiles
+                  </button>
                 )}
                 </>
               ) : dashboardLoading ? (

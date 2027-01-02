@@ -65,11 +65,15 @@ const sanitizeSubCommunitiesInput = (subCommunities, existing = [], renames = nu
 // @route   GET /api/v1/admin/communities
 // @access  Admin
 // ─────────────────────────────────────────────
+const activeLocationCount = community =>
+  [...locationCityMap(community, '').values()].filter(city => city.isActive).length;
+
 exports.getCommunities = async (req, res) => {
   try {
     const communities = await Community.find({})
       .populate('headId', 'name email phone avatar')
       .populate('createdBy', 'name')
+      .populate('cityIds', 'name isActive')
       .sort({ createdAt: -1 });
 
     // Attach detailed stats for each community
@@ -83,6 +87,7 @@ exports.getCommunities = async (req, res) => {
         ] = await Promise.all([
           User.countDocuments({
             communityId: comm._id,
+            ...PEOPLE_FILTERS.users,
             accountStatus: { $ne: 'deleted' },
           }),
           User.countDocuments({
@@ -108,22 +113,22 @@ exports.getCommunities = async (req, res) => {
           })
         ]);
 
-        const activeLocationsCount = (comm.cityIds && comm.cityIds.length > 0)
-          ? comm.cityIds.length
-          : (comm.city ? 1 : 0);
+        const activeLocationsCount = activeLocationCount(comm);
 
         return {
-          ...comm.toObject(),
+          ...comm.toObject({ depopulate: true }),
+          headId: comm.headId,
+          createdBy: comm.createdBy,
           memberCount: memberCount || 0,
           totalUsers: memberCount || 0,
           subCommunitiesCount: comm.subCommunities?.length || 0,
           totalSubCommunities: comm.subCommunities?.length || 0,
-          communityHeadsCount: communityHeadsCount || (comm.headId ? 1 : 0),
-          totalCommunityHeads: communityHeadsCount || (comm.headId ? 1 : 0),
+          communityHeadsCount: communityHeadsCount,
+          totalCommunityHeads: communityHeadsCount,
           localHeadsCount: localHeadsCount || 0,
           subLocalHeadsCount: subLocalHeadsCount || 0,
-          activeLocationsCount: activeLocationsCount || 1,
-          locationsCount: activeLocationsCount || 1,
+          activeLocationsCount: activeLocationsCount,
+          locationsCount: activeLocationsCount,
         };
       })
     );
@@ -678,7 +683,7 @@ exports.deleteCommunity = async (req, res) => {
 // ─────────────────────────────────────────────
 exports.getSubCommunityStats = async (req, res) => {
   try {
-    const community = await Community.findById(req.params.id).lean();
+    const community = await Community.findById(req.params.id).populate('cityIds', 'name isActive').lean();
     if (!community) {
       return res.status(404).json({ status: 'error', message: 'Community not found' });
     }
@@ -698,7 +703,7 @@ exports.getSubCommunityStats = async (req, res) => {
       },
       {
         $group: {
-          _id: { $toLower: '$subCommunity' },
+          _id: { $toLower: { $trim: { input: '$subCommunity' } } },
           memberCount: { $sum: 1 },
           cities: { $addToSet: { $toLower: { $trim: { input: { $ifNull: ['$city', ''] } } } } }
         }
@@ -800,6 +805,7 @@ exports.getSubCommunityStats = async (req, res) => {
     ] = await Promise.all([
       User.countDocuments({
         communityId: community._id,
+        ...PEOPLE_FILTERS.users,
         accountStatus: { $ne: 'deleted' },
       }),
       User.countDocuments({
@@ -823,9 +829,7 @@ exports.getSubCommunityStats = async (req, res) => {
       })
     ]);
 
-    const activeLocationsCount = (community.cityIds && community.cityIds.length > 0)
-      ? community.cityIds.length
-      : (community.city ? 1 : 0);
+    const activeLocationsCount = activeLocationCount(community);
 
     res.json({
       success: true,
@@ -838,8 +842,8 @@ exports.getSubCommunityStats = async (req, res) => {
           settings: community.settings || {},
           isActive: community.isActive !== false && community.status !== 'Inactive',
           createdAt: community.createdAt,
-          activeLocationsCount: activeLocationsCount || 1,
-          communityHeadsCount: communityHeadsCount || (community.headId ? 1 : 0),
+          activeLocationsCount: activeLocationsCount,
+          communityHeadsCount: communityHeadsCount,
           localHeadsCount: localHeadsCount || 0,
           subLocalHeadsCount: subLocalHeadsCount || 0,
           totalUsersCount: totalUsersCount || 0,
@@ -863,7 +867,7 @@ const PEOPLE_FILTERS = {
   community_heads: { role: 'head' },
   local_heads: { role: 'sub_head', accountType: 'local_head' },
   sub_heads: { role: 'sub_head', accountType: { $in: ['community_sub_head', 'local_sub_head'] } },
-  users: {}
+  users: { role: 'user' }
 };
 const PEOPLE_LIMIT = 300;
 
@@ -1398,14 +1402,14 @@ exports.getSubCommunityLocationBreakdown = async (req, res) => {
       ],
       accountStatus: { $ne: 'deleted' }
     })
-      .select('name email phone role accountType subHeadType city state gotra subCommunity avatar joiningDate plainPassword accountStatus createdAt headPermissions group groupVisibleOnHome designation mantriMandal')
+      .select('communityId name email phone role accountType subHeadType city state gotra subCommunity avatar joiningDate plainPassword accountStatus createdAt headPermissions group groupVisibleOnHome designation mantriMandal')
       .populate('mantriMandal.userId', 'name phone avatar city')
       .sort({ createdAt: -1 })
       .lean();
 
     const subLower = decodedSubName.toLowerCase();
     
-    const effectiveUsers = membersOfSub(allUsers, decodedSubName);
+    const effectiveUsers = membersOfSub(allUsers, decodedSubName, community._id);
 
     // Local leaders belong to exactly one sub-community. Old accounts saved before the
     // sub-community was recorded have none — they used to appear inside EVERY
@@ -1598,7 +1602,7 @@ exports.getSubCommunityLocationBreakdown = async (req, res) => {
         },
         subCommunity: {
           name: decodedSubName,
-          isActive: true
+          isActive: findSubCommunity(community, decodedSubName)?.isActive !== false
         },
         stats: {
           activeLocationsCount,
@@ -2201,17 +2205,20 @@ const locationCityMap = (community, subName) => {
       isActive: c.isActive !== false && !inactive.has(String(c._id))
     });
   });
-  if (cityMap.size === 0 && community.city && community.city.trim()) {
+  if (!Array.isArray(findSubCommunity(community, subName)?.cityIds) && cityMap.size === 0 && community.city && community.city.trim()) {
     cityMap.set(community.city.trim().toLowerCase(), { cityId: null, name: community.city.trim(), state: '', district: '', isActive: true });
   }
   return cityMap;
 };
 
-/** People of a sub-community (everyone in the community when nobody is tagged with it) */
-const membersOfSub = (allUsers, subName) => {
-  const key = (subName || '').trim().toLowerCase();
-  const subUsers = allUsers.filter(u => u.subCommunity && u.subCommunity.trim().toLowerCase() === key);
-  return subUsers.length > 0 ? subUsers : allUsers;
+// Match getSubCommunityStats. The location query also loads assigned leaders.
+const membersOfSub = (allUsers, subName, communityId) => {
+  const key = String(subName || '').trim().toLowerCase();
+  if (!key) return [];
+  return allUsers.filter(u =>
+    u.role === 'user' && String(u.communityId) === String(communityId) &&
+    String(u.subCommunity || '').trim().toLowerCase() === key
+  );
 };
 
 /** No city saved, so they can't be counted in any location (Heads and Admins don't need one) */

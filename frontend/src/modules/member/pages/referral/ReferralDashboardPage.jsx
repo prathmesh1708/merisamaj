@@ -93,6 +93,11 @@ const ReferralDashboardPage = () => {
   const validEarnings = Array.isArray(earningsOverview) && earningsOverview.length > 0
     ? earningsOverview
     : [{ month: '', value: 0 }, { month: '', value: 0 }]; // flat line until real data loads
+  const currentMonth = earningsOverview.at(-1)?.value;
+  const previousMonth = earningsOverview.at(-2)?.value;
+  const change = previousMonth > 0 && currentMonth != null
+    ? Math.round((currentMonth - previousMonth) * 100 / previousMonth)
+    : null;
   const maxEarnings = Math.max(...validEarnings.map(d => d.value), 100);
   const chartHeight = 120;
   const chartWidth = 300;
@@ -222,18 +227,19 @@ const ReferralDashboardPage = () => {
               <div className="flex flex-col sm:flex-row sm:items-center justify-between mb-6 gap-4">
                 <div>
                   <h3 className="text-[15px] font-black text-slate-800">Earnings Overview</h3>
-                  <div className="flex items-center gap-3 mt-1.5">
-                    <h2 className="text-2xl font-black text-slate-800 tracking-tight">₹1,250.00</h2>
-                    <span className="text-emerald-600 text-[11px] font-bold bg-emerald-50 border border-emerald-100/50 px-2.5 py-1 rounded-lg whitespace-nowrap">
-                      +18% vs last month
-                    </span>
+                  <p className="mt-1 text-xs font-medium text-slate-500">This Month</p>
+                  <div className="flex flex-wrap items-center gap-3 mt-1.5">
+                    <h2 className="text-2xl font-black text-slate-800 tracking-tight">
+                      {currentMonth == null ? (loading ? '?' : '?') : currentMonth.toLocaleString('en-IN') + ' pts'}
+                    </h2>
+                    {change != null && (
+                      <span className="text-slate-600 text-[11px] font-bold bg-slate-50 px-2.5 py-1 rounded-lg">
+                        {change > 0 ? '+' : ''}{change}% vs last month
+                      </span>
+                    )}
                   </div>
                 </div>
-                <select className="bg-slate-50 border border-slate-200 text-slate-600 text-xs font-bold rounded-xl px-3 py-2.5 outline-none w-auto self-start sm:self-auto mt-2 sm:mt-0">
-                  <option>This Month</option>
-                  <option>Last 6 Months</option>
-                  <option>This Year</option>
-                </select>
+                <span className="text-xs font-bold text-slate-600">Last 6 Months</span>
               </div>
               
               <div className="h-40 w-full relative">

@@ -406,7 +406,7 @@ const MatrimonialSubscriptionPage = () => {
                                   </button>
                                 ) : (
                                   <div className="w-full py-3 rounded-xl text-[13px] font-extrabold text-center bg-slate-100 text-slate-500">
-                                    {plan.durationInDays > 0 ? `Free for ${plan.durationInDays} days` : isActive ? 'Included free with every account' : 'This is your current free plan'}
+                                    {plan.durationInDays > 0 ? `One-time ${plan.durationInDays}-day free trial` : isActive ? 'Included free with every account' : 'This is your current free plan'}
                                   </div>
                                 )}
                               </div>

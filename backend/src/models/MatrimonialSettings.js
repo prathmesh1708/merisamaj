@@ -12,6 +12,7 @@ const matrimonialSettingsSchema = new mongoose.Schema(
     maxPhotoUpload:            { type: Number, default: 6 },
     freeInterestLimit:         { type: Number, default: 5 },     // Per month for free users
     gracePeriodDays:           { type: Number, default: 3 },     // Post-expiry grace period
+    allowProfileHiding:        { type: Boolean, default: true },
     allowProfileBoost:         { type: Boolean, default: true },
 
     // ─── Match Weight Configuration ───────────────────────────────────────────

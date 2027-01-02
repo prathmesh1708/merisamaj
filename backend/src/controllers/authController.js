@@ -1018,7 +1018,16 @@ const AADHAAR_RESEND_COOLDOWN_MS = 60 * 1000;  // UIDAI rejects rapid repeat req
 const AADHAAR_MAX_ATTEMPTS = 5;
 const AADHAAR_DAILY_REQUEST_LIMIT = 10;        // each request costs a paid API call
 
+const aadhaarAlreadyRegistered = res => res.status(409).json({
+  success: false,
+  code: 'AADHAAR_ALREADY_REGISTERED',
+  message: 'This Aadhaar is already registered with another account.'
+});
+
 const aadhaarErrorResponse = (res, error, fallback) => {
+  if (error.code === 11000 && error.keyPattern?.aadhaarHash) {
+    return aadhaarAlreadyRegistered(res);
+  }
   if (error instanceof aadhaarKyc.AadhaarKycError) {
     return res.status(error.status).json({ success: false, message: error.message });
   }
@@ -1056,7 +1065,7 @@ const sendAadhaarOtp = async (req, res) => {
 
     const usedByOther = await User.exists({ _id: { $ne: user._id }, aadhaarHash, isAadharVerified: true });
     if (usedByOther) {
-      return res.status(409).json({ success: false, message: 'This Aadhaar is already verified on another account.' });
+      return aadhaarAlreadyRegistered(res);
     }
 
     const last = await AadhaarVerification.findOne({ userId: user._id }).sort({ createdAt: -1 }).lean();
@@ -1140,11 +1149,10 @@ const verifyAadhaarOtp = async (req, res) => {
     // Re-check right before saving, in case the same Aadhaar was verified elsewhere meanwhile.
     const usedByOther = await User.exists({ _id: { $ne: req.user._id }, aadhaarHash: session.aadhaarHash, isAadharVerified: true });
     if (usedByOther) {
-      return res.status(409).json({ success: false, message: 'This Aadhaar is already verified on another account.' });
+      return aadhaarAlreadyRegistered(res);
     }
 
     session.verifiedAt = new Date();
-    await session.save();
     const verifiedName = holder.fullName || '';
     // The member's own `name` is left untouched; the Aadhaar name is kept separately.
     const updatedUser = await User.findByIdAndUpdate(req.user._id, {
@@ -1158,6 +1166,7 @@ const verifyAadhaarOtp = async (req, res) => {
     }, { new: true }).select('+aadhaarLast4 +aadhaarVerifiedAt');
     require('../utils/cacheService').del(`auth_user_${req.user._id}`);
 
+    await session.save();
     await saveAadhaarKycRecord(req.user._id, session, holder);
 
     return res.json({

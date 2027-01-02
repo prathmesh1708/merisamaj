@@ -1319,7 +1319,7 @@ const CommunityCard = ({ community, onEdit, onModules, onToggleStatus, onDelete,
   
   // Real or Computed Stats
   const totalSubCommunities = community.totalSubCommunities ?? (community.subCommunities?.length || 0);
-  const totalCommunityHeads = community.totalCommunityHeads ?? (community.communityHeadsCount || (community.headId ? 1 : 0));
+  const totalCommunityHeads = community.totalCommunityHeads ?? community.communityHeadsCount ?? 0;
   const activeLocations = community.activeLocationsCount ?? ((community.cityIds && community.cityIds.length) || (community.city ? 1 : 0));
   const localHeads = community.localHeadsCount || 0;
   const subLocalHeads = community.subLocalHeadsCount || 0;
@@ -1410,11 +1410,11 @@ const CommunityCard = ({ community, onEdit, onModules, onToggleStatus, onDelete,
         <div
           className="comm-stat-cell bg-rose comm-stat-clickable"
           onClick={() => onViewSubCommunities(community)}
-          title="Click to view sub local heads"
+          title="Click to view community and local sub-heads"
         >
           <div className="comm-stat-icon text-rose">👥</div>
           <div className="comm-stat-num">{subLocalHeads}</div>
-          <div className="comm-stat-desc">Sub Local Heads</div>
+          <div className="comm-stat-desc">Sub Heads</div>
         </div>
 
         {/* Box 6: Total Users (Purple/Violet) */}
@@ -2119,7 +2119,7 @@ The account is removed and can no longer log in. This cannot be undone from here
     });
   };
 
-  const activeLocationsCount = stats.activeLocationsCount || locations.filter(l => l.isActive).length;
+  const activeLocationsCount = stats.activeLocationsCount ?? locations.filter(l => l.isActive).length;
   const totalCommunityHeadsCount = stats.totalCommunityHeadsCount || 0;
   const totalLocalCommunityHeadsCount = stats.totalLocalCommunityHeadsCount || 0;
   const totalLocalSubCommunityHeadsCount = stats.totalLocalSubCommunityHeadsCount || 0;
@@ -3444,7 +3444,6 @@ const SubCommunityLocationView = ({
   const [groupNameDraft, setGroupNameDraft] = useState('');
   const [editingGroupName, setEditingGroupName] = useState(false);
   const [savingGroupMeta, setSavingGroupMeta] = useState(false);
-  const [customGroupsData, setCustomGroupsData] = useState({});
   const [showLeaderPassword, setShowLeaderPassword] = useState(false);
 
   const [assignLeaderForm, setAssignLeaderForm] = useState({
@@ -3721,36 +3720,6 @@ const SubCommunityLocationView = ({
       const res = await assignLocalHeadToLocationGroup(communityId, subName, payload);
       alert(res.message || (isEditingLeader ? 'Leader updated successfully!' : 'Leader appointed and powers granted successfully!'));
 
-      // Optimistic local count bump — only for a new appointment (new account or a
-      // promoted member). Editing an existing leader doesn't change any counts. Either
-      // way, fetchDetails() below replaces this with the real counts moments later.
-      if (!isEditingLeader) {
-        const grpKey = `${subName}_${assignLeaderModal.grp.id || assignLeaderModal.grp.name}`;
-        setCustomGroupsData(prev => {
-          const curr = prev[grpKey] || { heads: assignLeaderModal.grp.heads || 0, subHeads: assignLeaderModal.grp.subHeads || 0, leaderList: [] };
-          return {
-            ...prev,
-            [grpKey]: {
-              ...curr,
-              heads: assignLeaderForm.accountType === 'community_head' ? curr.heads + 1 : curr.heads,
-              subHeads: assignLeaderForm.accountType !== 'community_head' ? curr.subHeads + 1 : curr.subHeads,
-              leaderList: [
-                ...(curr.leaderList || []),
-                {
-                  name: assignLeaderForm.name,
-                  phone: assignLeaderForm.phone,
-                  email: assignLeaderForm.email,
-                  loginId: payload.loginId,
-                  plainPassword: assignLeaderForm.password || '123456',
-                  accountType: assignLeaderForm.accountType,
-                  headPermissions: assignLeaderForm.headPermissions
-                }
-              ]
-            }
-          };
-        });
-      }
-
       setAssignLeaderModal(null);
       setViewLeadersModal(null);
       fetchDetails();
@@ -3843,8 +3812,7 @@ const SubCommunityLocationView = ({
     : '22/9/2026';
 
   // Overall top stats
-  const activeLocationsCount = comm.activeLocationsCount ?? Math.max(1, (comm.cityIds?.length || (comm.city ? 1 : 0)));
-  const totalCommunityHeadsCount = comm.communityHeadsCount ?? (comm.headId ? 1 : 0);
+  const totalCommunityHeadsCount = comm.communityHeadsCount ?? 0;
   const totalLocalHeadsCount = comm.localHeadsCount ?? 0;
   const totalSubCommunityHeadsCount = comm.subLocalHeadsCount ?? 0;
   const totalUsersCount = comm.totalUsersCount ?? comm.memberCount ?? 0;
@@ -3863,27 +3831,9 @@ const SubCommunityLocationView = ({
     }));
   }, [data.subCommunities, comm.subCommunities]);
 
-  // Render default/preset groups for visual representation if dynamic groups not stored yet
-  const getSubGroups = (sub) => {
-    // Real groups come from the backend (aggregated from actual Community Head /
-    // Sub-Community Head users tagged to this sub-community). When none have been
-    // appointed yet, show a single empty "Group 1" placeholder — real zero counts,
-    // not fabricated ones — so the "+" buttons still offer a place to appoint the first one.
-    const baseGroups = (sub.groups && Array.isArray(sub.groups) && sub.groups.length > 0)
-      ? sub.groups
-      : [
-          { id: 'g1', name: 'Group 1', colorClass: 'grp-header-blue', heads: 0, subHeads: 0 },
-        ];
-
-    return baseGroups.map(grp => {
-      const grpKey = `${sub.name}_${grp.id || grp.name}`;
-      const custom = customGroupsData[grpKey];
-      if (custom) {
-        return { ...grp, heads: custom.heads, subHeads: custom.subHeads, leaderList: custom.leaderList };
-      }
-      return grp;
-    });
-  };
+  const unmatchedMembers = totalUsersCount - displaySubCommunities.reduce(
+    (sum, sub) => sum + (sub.memberCount ?? 0), 0
+  );
 
   // If a subcommunity like Rathore is clicked, open the Location-Wise view (Image 2)
   if (selectedSubCommunity) {
@@ -3949,7 +3899,7 @@ const SubCommunityLocationView = ({
         {[
           { type: 'community_heads', icon: '👥', iconCls: 'text-amber', bg: 'bg-amber-strip', count: totalCommunityHeadsCount, label: 'Total Community Heads' },
           { type: 'local_heads', icon: '👤', iconCls: 'text-sky', bg: 'bg-sky-strip', count: totalLocalHeadsCount, label: 'Total Local Heads' },
-          { type: 'sub_heads', icon: '👥', iconCls: 'text-rose', bg: 'bg-rose-strip', count: totalSubCommunityHeadsCount, label: 'Sub Community Heads' },
+          { type: 'sub_heads', icon: '👥', iconCls: 'text-rose', bg: 'bg-rose-strip', count: totalSubCommunityHeadsCount, label: 'Sub Heads' },
           { type: 'users', icon: '👥', iconCls: 'text-emerald', bg: 'bg-mint-strip', count: totalUsersCount, label: 'Total Users' }
         ].map(stat => (
           <button
@@ -3987,6 +3937,12 @@ const SubCommunityLocationView = ({
         />
       )}
 
+      {!loading && !error && unmatchedMembers > 0 && (
+        <p className="community-hint">
+          Total Users includes {unmatchedMembers} {unmatchedMembers === 1 ? 'member' : 'members'} without a matching sub-community.
+        </p>
+      )}
+
       {/* Main Sub-Communities Grid matching Image 1 */}
       <div ref={subGridRef} style={{ scrollMarginTop: '16px' }} />
       {loading ? (
@@ -4010,7 +3966,7 @@ const SubCommunityLocationView = ({
         <div className="subcomm-cards-grid">
           {displaySubCommunities.map(sub => {
             const subIsActive = sub.isActive !== false;
-            const groups = getSubGroups(sub);
+            const groups = Array.isArray(sub.groups) ? sub.groups : [];
             const isEditing = editingSub?.id === sub._id;
 
             return (

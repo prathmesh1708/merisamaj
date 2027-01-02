@@ -14,6 +14,11 @@ const InterestRequest = require('../models/InterestRequest');
 
 const isMatrimonial = (conversation) => conversation?.type === 'matrimonial';
 
+const blockedMessage = async (userId, fallback) => {
+  const { getActiveSubscription, planBlockMessage } = require('../middleware/subscriptionMiddleware');
+  return planBlockMessage(userId, await getActiveSubscription(userId), fallback);
+};
+
 const featuresOf = async (userId) => {
   const { getEffectiveFeatures } = require('../middleware/subscriptionMiddleware');
   return (await getEffectiveFeatures(userId)).features || {};
@@ -24,7 +29,7 @@ const matrimonialReadBlock = async (conversation, userId, features = null) => {
   if (!isMatrimonial(conversation)) return null;
   const f = features || await featuresOf(userId);
   if (!f.chat) {
-    return { status: 403, code: 'FEATURE_LOCKED', feature: 'chat', message: 'Chat is a premium feature. Upgrade your plan to message your matches.' };
+    return { status: 403, code: 'FEATURE_LOCKED', feature: 'chat', message: await blockedMessage(userId, 'Chat is a premium feature. Upgrade your plan to message your matches.') };
   }
   const interest = conversation.referenceId
     ? await InterestRequest.exists({ _id: conversation.referenceId, status: 'accepted' })
@@ -59,7 +64,7 @@ const matrimonialSendBlock = async (conversation, userId) => {
       return {
         status: 403,
         code: 'MESSAGE_LIMIT_REACHED',
-        message: `You have reached your ${period === 'day' ? 'daily' : 'monthly'} limit of ${limit} messages. Upgrade your plan to send more.`,
+        message: await blockedMessage(userId, `You have reached your ${period === 'day' ? 'daily' : 'monthly'} limit of ${limit} messages. Upgrade your plan to send more.`),
         used,
         limit
       };

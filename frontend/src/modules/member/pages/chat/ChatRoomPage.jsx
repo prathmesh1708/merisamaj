@@ -1,3 +1,4 @@
+import CenterAlertModal from '../matrimonial/components/CenterAlertModal';
 import React, { useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import {
@@ -528,7 +529,7 @@ const ChatRoomPage = ({ chatType = 'member', openByUserId = false }) => {
       });
       setReplyTarget(null);
     } catch (err) {
-      setSendError('Failed to send voice note.');
+      setSendError(err.response?.data?.message || 'Failed to send voice note.');
     }
   };
 
@@ -543,7 +544,7 @@ const ChatRoomPage = ({ chatType = 'member', openByUserId = false }) => {
       });
       setReplyTarget(null);
     } catch (err) {
-      setSendError('Failed to send camera photo.');
+      setSendError(err.response?.data?.message || 'Failed to send camera photo.');
     }
   };
 
@@ -569,7 +570,7 @@ const ChatRoomPage = ({ chatType = 'member', openByUserId = false }) => {
           });
           setReplyTarget(null);
         } catch (err) {
-          setSendError('Failed to share location.');
+          setSendError(err.response?.data?.message || 'Failed to share location.');
         }
       },
       (err) => {
@@ -1050,7 +1051,8 @@ const ChatRoomPage = ({ chatType = 'member', openByUserId = false }) => {
         )}
 
         {/* Send error */}
-        {sendError && (
+        {isMatrimonial && <CenterAlertModal message={sendError} onClose={() => setSendError(null)} />}
+        {!isMatrimonial && sendError && (
           <div className="flex justify-center my-2">
             <div className="bg-red-50 text-red-500 text-[12px] px-3 py-1.5 rounded-lg border border-red-100">
               {sendError}

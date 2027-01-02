@@ -126,7 +126,7 @@ export const MySubscriptionPanel = ({ refreshKey = 0 }) => {
                 <CalendarClock size={20} />
               </div>
               <div className="min-w-0">
-                <p className="text-[11px] font-black text-slate-400 uppercase tracking-wider">{freeOffer ? (activeOffer ? 'Free offer ? Time left' : 'Free offer expired') : 'Time left'}</p>
+                <p className="text-[11px] font-black text-slate-400 uppercase tracking-wider">{freeOffer ? (activeOffer ? 'Free trial remaining' : 'Free trial expired') : 'Time left'}</p>
                 <p className="text-[20px] font-black text-slate-900 leading-tight">
                   {current.daysLeft} {current.daysLeft === 1 ? 'day' : 'days'}
                 </p>
@@ -147,6 +147,12 @@ export const MySubscriptionPanel = ({ refreshKey = 0 }) => {
             <span>Started {fmtDate(current.startDate)}</span>
             <span>{daysPct}% used</span>
           </div>
+          {freeOffer && (
+            <p className="mt-3 text-xs font-semibold text-slate-600">
+              {activeOffer ? 'Your one-time trial ends automatically. You won?t be charged.'
+                : 'You can still browse matches. Choose a paid plan to unlock more features.'}
+            </p>
+          )}
           {current.status === 'cancelled' && (
             <p className="mt-3 text-[11.5px] font-semibold text-slate-600 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2">
               You cancelled this plan. You can keep using it until {fmtDate(current.endDate)}; it won't renew.

@@ -37,11 +37,11 @@ exports.listMembers = async (req, res) => {
     if (!community) return res.status(404).json({ status: 'error', message: 'Community not found' });
 
     const subName = String(req.params.subName || '').trim();
-    const all = await User.find(inCommunity(community._id))
-      .select('name phone avatar role accountType city district state pincode areaAddress subCommunity')
+    const all = await User.find({ communityId: community._id, role: 'user', accountStatus: { $ne: 'deleted' } })
+      .select('communityId name phone avatar role accountType city district state pincode areaAddress subCommunity')
       .sort({ name: 1 })
       .lean();
-    const members = membersOfSub(all, subName);
+    const members = membersOfSub(all, subName, community._id);
     const locations = locationCityMap(community, subName);
 
     const city = keyOf(req.query.city);

@@ -18,7 +18,7 @@ const Toggle = ({ label, sub, value, onChange }) => (
       {sub && <p className="text-[10px] text-slate-500 mt-0.5">{sub}</p>}
     </div>
     <div onClick={() => onChange(!value)}
-      className={`w-11 h-6 rounded-full relative transition-all cursor-pointer ${value ? 'bg-rose-500' : 'bg-slate-200'}`}>
+      className={`shrink-0 w-11 h-6 rounded-full relative transition-all cursor-pointer ${value ? 'bg-rose-500' : 'bg-slate-200'}`}>
       <div className={`w-5 h-5 bg-white rounded-full absolute top-0.5 transition-transform shadow ${value ? 'translate-x-5' : 'translate-x-0.5'}`} />
     </div>
   </div>
@@ -76,6 +76,9 @@ export const MatrimonialSettings = ({ data }) => {
           <Field label="Auto-Verify After (days)" type="number" value={form.autoVerifyAfterDays}
             onChange={v => set('autoVerifyAfterDays', v)} min={0} max={365} />
         </div>
+        <Toggle label="Allow members to hide their profiles"
+          sub="Turn off to remove Active and Hidden from Privacy & Security. Already hidden profiles stay hidden."
+          value={form.allowProfileHiding !== false} onChange={v => set('allowProfileHiding', v)} />
         <Toggle label="Allow Profile Boost" sub="Premium members can boost their profile visibility"
           value={form.allowProfileBoost} onChange={v => set('allowProfileBoost', v)} />
       </div>

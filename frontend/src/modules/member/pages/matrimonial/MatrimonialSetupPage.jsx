@@ -1,3 +1,4 @@
+import ProfileManagerSelect from './components/ProfileManagerSelect';
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
@@ -138,6 +139,7 @@ const MatrimonialSetupPage = ({ isHub = false, onPublish }) => {
     dateOfBirth:  '',
     height:       '',
     weight:       '',
+    managedBy: '',
     maritalStatus:'Never Married',
     motherTongue: 'Hindi',
     religion:     'Hindu',
@@ -196,6 +198,7 @@ const MatrimonialSetupPage = ({ isHub = false, onPublish }) => {
           dateOfBirth:  p.personal?.dateOfBirth ? p.personal.dateOfBirth.split('T')[0] : registered.dateOfBirth,
           height:       p.personal?.height || '',
           weight:       p.personal?.weight || '',
+          managedBy: p.personal?.managedBy || '',
           maritalStatus:p.personal?.maritalStatus || registered.maritalStatus,
           motherTongue: p.personal?.motherTongue || 'Hindi',
           religion:     p.personal?.religion || 'Hindu',
@@ -269,6 +272,7 @@ const MatrimonialSetupPage = ({ isHub = false, onPublish }) => {
       dateOfBirth:  form.dateOfBirth,
       height:       Number(form.height) || undefined,
       weight:       Number(form.weight) || undefined,
+      managedBy: form.managedBy || null,
       maritalStatus:form.maritalStatus,
       motherTongue: form.motherTongue,
       religion:     form.religion,
@@ -465,6 +469,7 @@ const MatrimonialSetupPage = ({ isHub = false, onPublish }) => {
             <InputField label="Height (cm)" name="height" placeholder="e.g. 170" value={form.height} onChange={handleChange} />
             <InputField label="Weight (kg)" name="weight" placeholder="e.g. 65" value={form.weight} onChange={handleChange} />
           </div>
+          <ProfileManagerSelect value={form.managedBy} onChange={managedBy => setForm(f => ({ ...f, managedBy }))} />
           <div>
             <label className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block mb-1.5">Marital Status</label>
             <CustomSelect value={form.maritalStatus} onChange={v => setForm(f => ({ ...f, maritalStatus: v }))}

@@ -201,7 +201,7 @@ const MatrimonialProfilePage = () => {
         const res = await matrimonialChatService.openConversation(profile._id);
         navigate(`/member/matrimonial/chat/${res.data.data.conversation._id}`);
       } catch (err) {
-        showToast('Cannot open chat.');
+        showToast(err.response?.data?.message || 'Cannot open chat.');
       }
       return;
     }
@@ -260,10 +260,6 @@ const MatrimonialProfilePage = () => {
       setMyInterestId(res.interest?._id);
       setIsSuperSent(true);
       showToast('Super Interest sent! ⭐');
-    } else if (res.code === 'SUPER_INTEREST_NOT_IN_PLAN' || res.code === 'SUPER_INTEREST_LIMIT_REACHED') {
-      if (window.confirm(`${res.error}
-
-View plans?`)) navigate('/member/matrimonial/subscription');
     } else {
       showToast(res.error || 'Failed to send Super Interest.');
     }
@@ -520,6 +516,7 @@ View plans?`)) navigate('/member/matrimonial/subscription');
           <SectionCard title="Profile Details" icon={Users}>
             <div className="grid grid-cols-2 gap-x-4">
               {name && <InfoRow label="Name" value={name} />}
+              {profile.personal?.managedBy && <InfoRow label="Profile managed by" value={profile.personal.managedBy} />}
               <InfoRow label="Age"        value={age ? `${age} yrs` : null} />
               <InfoRow label="Education"  value={profile.education?.highestQualification} icon={GraduationCap} />
               <InfoRow label="Occupation" value={profile.education?.occupation || profile.education?.profession} icon={Briefcase} />
@@ -530,6 +527,7 @@ View plans?`)) navigate('/member/matrimonial/subscription');
         <SectionCard title="Basic Details" icon={Users}>
           <div className="grid grid-cols-2 gap-x-4">
             {/* Age from the date of birth the member entered (never Aadhaar's); the date itself stays private */}
+            {profile.personal?.managedBy && <InfoRow label="Profile managed by" value={profile.personal.managedBy} />}
             <InfoRow label="Age"           value={age ? `${age} yrs` : null} />
             {/* Some members typed feet (5.8), others centimetres (175) */}
             <InfoRow label="Height"        value={profile.personal?.height ? `${profile.personal.height} ${Number(profile.personal.height) < 10 ? 'ft' : 'cm'}` : null} />

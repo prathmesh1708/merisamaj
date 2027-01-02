@@ -114,6 +114,7 @@ const matrimonialProfileSchema = new mongoose.Schema(
       dateOfBirth:   { type: Date, index: true },   // Age is always calculated dynamically
       height:        { type: Number },               // in cm
       weight:        { type: Number },               // in kg
+      managedBy: { type: String, enum: ['Self', 'Father', 'Mother', 'Brother', 'Sister', 'Other'] },
       maritalStatus: { type: String, index: true },  // Single, Divorced, Widowed…
       religion:      { type: String, index: true },
       community:     { type: String, index: true },
